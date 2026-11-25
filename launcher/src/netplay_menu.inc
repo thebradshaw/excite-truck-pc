@@ -471,7 +471,7 @@ void DrawNetplay(float W, float H, float margin, float footer) {
     }
 }
 
-// The Network Play button on the home screen, centred on the line between the two games.
+// The Network Play button on the home screen, on the line between the two games, below the logos.
 void DrawNetplayButton(ImVec2 centre) {
     const char* label = "NETWORK PLAY";
     const float fontSize = F.small->FontSize * 0.95f;

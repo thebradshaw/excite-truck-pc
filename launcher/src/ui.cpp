@@ -1730,14 +1730,16 @@ void DrawHome(float W, float H, float margin, float footer, double now) {
     // Logos centred a little above the middle of the window, with room for the lines under them.
     const float groupH = logoH + S(140);
     const float logoTop = std::max(areaTop, std::min(H * 0.42f - logoH * 0.5f, areaBottom - groupH));
-    // Network Play sits on the line between the games once both are set up.
+    // Network Play sits on the line between the games once both are set up, below the logos (level with
+    // the lines of text under them) and nudged a little left, where it reads as centred.
     const bool netplay = std::all_of(std::begin(g_installed), std::end(g_installed), [](bool b) { return b; });
+    const ImVec2 netCentre(std::round(W * 0.5f - S(8)), std::round(logoTop + logoH + S(46)));
     {
         // A thin line between the two games that fades out at both ends (broken around Network Play).
         const float x = std::round(W * 0.5f), top = logoTop - S(10), bottom = logoTop + groupH - S(10);
         const float mid = (top + bottom) * 0.5f, w = S(1.5f);
-        const float gapTop = netplay ? logoTop + logoH * 0.5f - S(54) : mid;
-        const float gapBottom = netplay ? logoTop + logoH * 0.5f + S(54) : mid;
+        const float gapTop = netplay ? netCentre.y - S(34) : mid;
+        const float gapBottom = netplay ? netCentre.y + S(34) : mid;
         const ImU32 clear = IM_COL32(255, 240, 220, 0), solid = IM_COL32(255, 240, 220, 230);
         const ImU32 shadowClear = IM_COL32(10, 6, 4, 0), shadow = IM_COL32(10, 6, 4, 120);
         draw->AddRectFilledMultiColor(ImVec2(x - w + S(1.5f), top + S(2)), ImVec2(x + w + S(1.5f), gapTop + S(2)), shadowClear,
@@ -1747,7 +1749,7 @@ void DrawHome(float W, float H, float margin, float footer, double now) {
         draw->AddRectFilledMultiColor(ImVec2(x - w, top), ImVec2(x + w, gapTop), clear, clear, solid, solid);
         draw->AddRectFilledMultiColor(ImVec2(x - w, gapBottom), ImVec2(x + w, bottom), solid, solid, clear, clear);
     }
-    if (netplay) DrawNetplayButton(ImVec2(std::round(W * 0.5f), logoTop + logoH * 0.5f));
+    if (netplay) DrawNetplayButton(netCentre);
     for (int i = 0; i < kGameCount; ++i) {
         DrawGameColumn(i, margin + colW * (i + 0.5f), colW, logoTop, logoH, now);
     }
