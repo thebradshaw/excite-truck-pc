@@ -1731,9 +1731,9 @@ void DrawHome(float W, float H, float margin, float footer, double now) {
     const float groupH = logoH + S(140);
     const float logoTop = std::max(areaTop, std::min(H * 0.42f - logoH * 0.5f, areaBottom - groupH));
     // Network Play sits on the line between the games once both are set up, below the logos (level with
-    // the lines of text under them) and nudged a little left, where it reads as centred.
+    // the lines of text under them), with the line running through its middle.
     const bool netplay = std::all_of(std::begin(g_installed), std::end(g_installed), [](bool b) { return b; });
-    const ImVec2 netCentre(std::round(W * 0.5f - S(8)), std::round(logoTop + logoH + S(46)));
+    const ImVec2 netCentre(std::round(W * 0.5f), std::round(logoTop + logoH + S(46)));
     {
         // A thin line between the two games that fades out at both ends (broken around Network Play).
         const float x = std::round(W * 0.5f), top = logoTop - S(10), bottom = logoTop + groupH - S(10);
