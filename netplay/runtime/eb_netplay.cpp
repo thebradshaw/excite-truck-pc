@@ -9,8 +9,9 @@
 // - Contests: table 0x804DBE70 (0x50 bytes each, count r13-0x6600): +0 id, +4 eve, +0xC kind
 //   (0 = race, 0xE = poker race, others are minigames), +0x18 name ("Silver_Finland").
 // - Race director: state r13-0x52F8 (1 = before the green light), world time of the green light
-//   r13-0x52F4 (float), race clock r13-0x551C. Held at the line by keeping the green light a
-//   second ahead of the clock.
+//   r13-0x52F4 (float), race clock r13-0x551C. Set up (0x80209720) with the green light one intro
+//   length ahead. A Network Play race is frozen before its intro until the room is ready
+//   (FreezeRace, in the simulation step 0x801DC5F0).
 // - Racers: table r13-0x531C (0x9C bytes each, count r13-0x5328); +0x08 place. The player's car
 //   index is *(r13-0x4D84) + 0x64 (0x80282560(0)). Bots' bodies: array 0x805829C8, one per
 //   car index, the same index as the racer table and the score manager: vtable 0x804D3E10, rotation 3x3 at +0x04, position at +0x28, and
@@ -44,6 +45,7 @@ constexpr uint32_t kR2 = 0x805ACAE0u;
 constexpr uint32_t kDeityState = kR13 - 0x52F8;
 constexpr uint32_t kGreenTime = kR13 - 0x52F4;
 constexpr uint32_t kRaceClock = kR13 - 0x551C;
+constexpr uint32_t kWorldPaused = kR13 - 0x5527;   // u8, 1 = the world tick only draws (pause)
 constexpr uint32_t kRacerTable = kR13 - 0x531C;
 constexpr uint32_t kRacerCount = kR13 - 0x5328;
 constexpr uint32_t kScoreManager = kR13 - 0x5580;
@@ -143,6 +145,10 @@ struct Ghost {
 struct EbState {
     bool inRace = false;   // a shared race is running
     bool holding = false;
+    float introLength = -1;  // seconds from the start of the intro to the green light, < 0 = not seen yet
+    bool released = false;    // the race was let go after its freeze (FreezeRace)
+    double frozenSince = 0;
+    bool pausedByUs = false;  // the world's pause flag is set by FreezeRace's step
     int countedScore = 0;
     bool scoreInit = false;
     bool gridCaptured = false;
@@ -383,6 +389,10 @@ void ScaleBackForSave() {
 void ResetRaceState() {
     RestoreThresholds();
     g_eb.holding = false;
+    g_eb.introLength = -1;
+    g_eb.released = false;
+    g_eb.frozenSince = 0;
+    g_eb.pausedByUs = false;
     g_eb.scoreInit = false;
     g_eb.finishSent = false;
     g_eb.scaleFactor = 1;
@@ -597,8 +607,9 @@ void RaceEnded() {
 namespace EbNetplay {
 using namespace eb_netplay_detail;
 
-// Once a presented frame, after NetplayRuntime::Frame(): keeps the countdown at the start line
-// until everyone in the race is there, and reports the finish.
+// Once a presented frame, after NetplayRuntime::Frame(): a fallback for the freeze before the
+// intro (FreezeRace) - while the room is not ready, the green light stays a full intro length
+// ahead of the race clock, so the countdown can't run out. Also reports the finish.
 void Tick() {
     if (!NetplayRuntime::Active()) return;
     Registered();
@@ -613,15 +624,13 @@ void Tick() {
         g_eb.holding = false;
         return;
     }
+    if (g_eb.introLength < 0) g_eb.introLength = std::max(RF(kGreenTime) - RF(kRaceClock), 1.0f);
     AnnounceIfReady();
     const bool connecting = g_eb.announcePending && NowSeconds() - g_eb.announceSince < 20.0;
-    if (connecting || NetplayRuntime::HoldAtLine()) {
-        g_eb.holding = true;
-        const float later = RF(kRaceClock) + 1.0f;
-        if (RF(kGreenTime) < later) WF(kGreenTime, later);
-    } else {
-        g_eb.holding = false;
-    }
+    const bool hold = connecting || NetplayRuntime::HoldAtLine();
+    if (hold) WF(kGreenTime, RF(kRaceClock) + g_eb.introLength);
+    if (hold != g_eb.holding) std::fprintf(stderr, "[netplay] %s the intro\n", hold ? "holding" : "releasing");
+    g_eb.holding = hold;
 }
 
 } // namespace EbNetplay
@@ -684,6 +693,63 @@ extern "C" void EB_GameDoEve_802da940(CpuContext* ctx)
     ctx->gpr[1] = oldSp;
 }
 PPC_NATIVE_OVERRIDE_VOID(8E2DA940, EB_GameDoEve_802da940, (CpuContext* ctx), (ctx));
+
+// Network Play: until the join window has closed and everyone in the race has loaded, the race
+// stays frozen on its first frame, before the fly-in and the line-up. Then every player gets the
+// whole intro at its normal length. Asked by the simulation step below; once released, a race
+// never freezes again. WC_NET_TEST_HOLD=<seconds> also freezes that long.
+bool FreezeRace() {
+    if (!g_eb.inRace || g_eb.released || !NetplayRuntime::Active()) return false;
+    // Only once the race director is set up and the race has run its first tick: before that the
+    // game is still building the race and needs its ticks to get the first frame on screen.
+    if (R32(kDeityState) != 1 || RacerCount() == 0 || RF(kRaceClock) <= 0.0f) return false;
+    const double now = NowSeconds();
+    if (g_eb.frozenSince == 0) {
+        g_eb.frozenSince = now;
+        std::fprintf(stderr, "[netplay] race frozen before its intro\n");
+    }
+    static const char* test = std::getenv("WC_NET_TEST_HOLD");
+    AnnounceIfReady();
+    const bool connecting = g_eb.announcePending && now - g_eb.announceSince < 20.0;
+    // Two minutes at most: the room's own deadlines end every wait well before that.
+    if ((connecting || NetplayRuntime::HoldAtLine() || (test && now - g_eb.frozenSince < std::atof(test))) &&
+        now - g_eb.frozenSince < 120.0) {
+        return true;
+    }
+    g_eb.released = true;
+    std::fprintf(stderr, "[netplay] intro starts after %.1f s frozen\n", now - g_eb.frozenSince);
+    return false;
+}
+
+// The race's simulation step (0x801DC5F0): asks the frame timer 0x801DB2C0(0x80575510) how many
+// fixed ticks are due and runs the world tick 0x801DA820 that many times. While FreezeRace() says
+// so, the ticks run with the world's pause flag (r13-0x5527, the one the pause menu uses) set:
+// the world, its clock and the intro stand still while the race is still drawn. (Running no ticks
+// at all leaves the screen black.)
+extern "C" void EB_RaceSimStep_801dc5f0(CpuContext* ctx)
+{
+    const uint32_t oldSp = ctx->gpr[1];
+    const uint32_t sp = oldSp - 0x10;
+    Memory::Write32(sp, oldSp);
+    ctx->gpr[1] = sp;
+    ctx->gpr[3] = 1;
+    Call(ctx, 0x803EE390u);
+    ctx->gpr[3] = 0x80575510u;
+    const int32_t ticks = int32_t(Call(ctx, 0x801DB2C0u));
+    const bool freeze = ticks > 0 && FreezeRace();
+    for (int32_t i = 0; i < ticks; ++i) {
+        if (freeze) Memory::Write8(kWorldPaused, 1);
+        Call(ctx, 0x801DA820u);
+    }
+    if (freeze) {
+        g_eb.pausedByUs = true;
+    } else if (g_eb.pausedByUs) {
+        g_eb.pausedByUs = false;
+        Memory::Write8(kWorldPaused, 0);
+    }
+    ctx->gpr[1] = oldSp;
+}
+PPC_NATIVE_OVERRIDE_VOID(8E1DC5F0, EB_RaceSimStep_801dc5f0, (CpuContext* ctx), (ctx));
 
 // Begin drawing (0x803C6D40), called by the race loop after the simulation step: other players'
 // bots are posed first.
