@@ -7,8 +7,10 @@
 //   contest index, buf, extra, 0); -direct_to_track races come through 0x8023BEB8. Both are
 //   reimplemented below to see each race start and end. A race is known by its contest id.
 // - Race director ("deity"): state r13-0x2258 (1 = before the green light), countdown clock
-//   r13-0x2254 (float, world time of the green light; the world clock is r13-0x2538). Held at
-//   the line by keeping the green light a second ahead of the world clock.
+//   r13-0x2254 (float, world time of the green light; the world clock is r13-0x2538). A Network
+//   Play race is frozen before its intro until the room is ready (FreezeRace, in the simulation
+//   step 0x8017952C, with the world's pause flag r13-0x2543); as a fallback the green light is
+//   also kept a second ahead of the world clock.
 // - Racers: table r13-0x227C (0x80 bytes each, count r13-0x2288); entry +0x5C -> object whose
 //   +0x26C is the car's scene object + 0x540. Racer 0 is the player.
 // - Car scene object: rotation 3x3 at +0x04, position at +0x28 (a copy of both at +0x4A0),
@@ -43,6 +45,7 @@ constexpr uint32_t kR13 = 0x80560900u;
 constexpr uint32_t kDeityState = kR13 - 0x2258;
 constexpr uint32_t kDeityClock = kR13 - 0x2254;   // world time of the green flag
 constexpr uint32_t kWorldTime = kR13 - 0x2538;
+constexpr uint32_t kWorldPaused = kR13 - 0x2543;   // u8, 1 = the world tick only draws (pause)
 constexpr uint32_t kRacerTable = kR13 - 0x227C;
 constexpr uint32_t kRacerCount = kR13 - 0x2288;
 constexpr uint32_t kScoreManager = kR13 - 0x2698;
@@ -126,8 +129,11 @@ struct Ghost {
 struct EtState {
     bool inRace = false;         // between race start and race end
     uint32_t truck = 0, paint = 0;
-    // Start-line hold.
+    // Start-line hold, and the freeze before the intro (FreezeRace).
     bool holding = false;
+    bool released = false;
+    double frozenSince = 0;
+    bool pausedByUs = false;
     // Stars.
     float countedScore = 0;
     bool scoreInit = false;
@@ -314,6 +320,9 @@ void ScaleBackForSave() {
 void ResetRaceState() {
     RestoreThresholds();
     g_et.holding = false;
+    g_et.released = false;
+    g_et.frozenSince = 0;
+    g_et.pausedByUs = false;
     g_et.scoreInit = false;
     g_et.finishSent = false;
     g_et.scaleFactor = 1;
@@ -503,6 +512,64 @@ void RaceEnded() {
     ResetRaceState();
     NetplayRuntime::LocalRaceEnded();
 }
+
+// Network Play: until the join window has closed and everyone in the race has loaded, the race
+// stays frozen on its first frame, before the intro. Then every player gets the whole intro and
+// countdown at their normal length. Asked by the simulation step below; once released, a race
+// never freezes again. WC_NET_TEST_HOLD=<seconds> also freezes that long.
+bool FreezeRace() {
+    if (!g_et.inRace || g_et.released || !NetplayRuntime::Active()) return false;
+    // Only once the race director is set up and the race has run its first tick.
+    if (R32(kDeityState) != 1 || !IsGuestPointer(R32(kRacerTable)) || int32_t(R32(kRacerCount)) <= 0 ||
+        RF(kWorldTime) <= 0.0f) {
+        return false;
+    }
+    const double now = NowSeconds();
+    if (g_et.frozenSince == 0) {
+        g_et.frozenSince = now;
+        std::fprintf(stderr, "[netplay] race frozen before its intro\n");
+    }
+    static const char* test = std::getenv("WC_NET_TEST_HOLD");
+    AnnounceIfReady();
+    const bool connecting = g_et.announcePending && now - g_et.announceSince < 20.0;
+    // Two minutes at most: the room's own deadlines end every wait well before that.
+    if ((connecting || NetplayRuntime::HoldAtLine() || (test && now - g_et.frozenSince < std::atof(test))) &&
+        now - g_et.frozenSince < 120.0) {
+        return true;
+    }
+    g_et.released = true;
+    std::fprintf(stderr, "[netplay] intro starts after %.1f s frozen\n", now - g_et.frozenSince);
+    return false;
+}
+
+// The race's simulation step (0x8017952C): asks the frame timer 0x801787B4(0x80430850) how many
+// fixed ticks are due and runs the world tick 0x80177F40 that many times. While FreezeRace() says
+// so, the ticks run with the world's pause flag (r13-0x2543, the one the pause menu uses) set:
+// the world, its clock and the intro stand still while the race is still drawn.
+extern "C" void ET_RaceSimStep_8017952c(CpuContext* ctx)
+{
+    const uint32_t oldSp = ctx->gpr[1];
+    const uint32_t sp = oldSp - 0x10;
+    Memory::Write32(sp, oldSp);
+    ctx->gpr[1] = sp;
+    ctx->gpr[3] = 1;
+    Call(ctx, 0x802E4C18u);
+    ctx->gpr[3] = 0x80430850u;
+    const int32_t ticks = int32_t(Call(ctx, 0x801787B4u));
+    const bool freeze = ticks > 0 && FreezeRace();
+    for (int32_t i = 0; i < ticks; ++i) {
+        if (freeze) Memory::Write8(kWorldPaused, 1);
+        Call(ctx, 0x80177F40u);
+    }
+    if (freeze) {
+        g_et.pausedByUs = true;
+    } else if (g_et.pausedByUs) {
+        g_et.pausedByUs = false;
+        Memory::Write8(kWorldPaused, 0);
+    }
+    ctx->gpr[1] = oldSp;
+}
+PPC_NATIVE_OVERRIDE_VOID(8F17952C, ET_RaceSimStep_8017952c, (CpuContext* ctx), (ctx));
 
 } // namespace et_netplay_detail
 
