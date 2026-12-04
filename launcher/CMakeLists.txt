@@ -59,6 +59,9 @@ add_executable(ExcitePC
     src/setup_job.cpp
     src/scene.cpp
     src/ui.cpp
+    src/wii_remote.cpp
+    src/wiimote/wiimote_platform_windows.cpp
+    src/wiimote/wiimote_platform_unix.cpp
     "${ET_LAUNCHER_FONTS_CPP}"
     "${imgui_SOURCE_DIR}/imgui.cpp"
     "${imgui_SOURCE_DIR}/imgui_draw.cpp"
@@ -68,6 +71,7 @@ add_executable(ExcitePC
     "${imgui_SOURCE_DIR}/backends/imgui_impl_sdlrenderer3.cpp")
 target_include_directories(ExcitePC PRIVATE
     src
+    src/wiimote
     "${imgui_SOURCE_DIR}"
     "${imgui_SOURCE_DIR}/backends")
 target_include_directories(ExcitePC SYSTEM PRIVATE "${ET_TOML11_DIR}")
@@ -88,8 +92,11 @@ target_compile_definitions(ExcitePC PRIVATE ET_NETPLAY_SERVER="${ET_NETPLAY_SERV
 
 if(WIN32)
     set_target_properties(ExcitePC PROPERTIES WIN32_EXECUTABLE TRUE)
-    target_link_libraries(ExcitePC PRIVATE shell32 ole32)
+    # bthprops: Bluetooth pairing for Wii Remotes (wiimote/wiimote_platform_windows.cpp).
+    target_link_libraries(ExcitePC PRIVATE shell32 ole32 bthprops)
     if(MINGW)
+        set_source_files_properties(src/wiimote/wiimote_platform_windows.cpp PROPERTIES
+            COMPILE_OPTIONS "-include;${CMAKE_CURRENT_SOURCE_DIR}/src/wiimote/bluetooth_mingw.h")
         # One file to ship: no libstdc++/libgcc/winpthread DLLs next to it.
         target_link_options(ExcitePC PRIVATE -static -static-libgcc -static-libstdc++)
     endif()

@@ -36,6 +36,23 @@ Wii Remote are not replaced yet.
 
 New profiles skip the tutorial that the game normally forces; it is still in the main menu.
 
+### Wii Remote mode
+
+Both games can also be played with real Wii Remotes, exactly as on the Wii: in the launcher, open
+**Controls** and set **Play With** to **Wii Remote** (it is saved per game, as `wii_remotes = true`
+under `[controller]` in that game's `UserData/Config.toml`). The page walks you through pairing:
+select **Pair a Wii Remote** and press the red SYNC button by the batteries (Windows pairs it for
+good, so any button reconnects it later; on Linux the launcher uses BlueZ). A button test shows the
+remote working before you start.
+
+In this mode the game's own Wii Remote code runs: WiiCompiled's emulated Bluetooth controller hands
+the remote's reports to the game unchanged (`patches/0005-wii-remote-mode.patch` and
+`patches/excitebots/0006-wii-remote-mode.patch` let the game's WPAD/KPAD functions through). So the
+original prompts, tilt steering, shakes, rumble and the remote's speaker all behave as on the Wii, and
+the Xbox changes are off: Excitebots shows its wrist strap, Wii Remote / Wii Wheel, how-to and tips
+screens again. The F10 bar's Controllers tab has the same pairing button and sensor bar settings.
+Xbox Controller stays the default.
+
 The game opens borderless full screen at your monitor's resolution (1080p on a 1080p screen).
 Alt+Enter switches to a window; F10 has the display and resolution settings.
 
@@ -77,7 +94,8 @@ Wii channel banner) once a game is set up; no game art is in this repo.
 - **Settings**: window mode, resolution, aspect ratio, graphics API (Windows), anti-aliasing,
   sharper textures, frame rate (60, or 120 and 180, which are experimental: they need a fast PC),
   VSync, the FPS counter, draw distance (Excite Truck) and volume.
-- **Controls**: the Xbox layout, air control (flight style or direct) and vibration.
+- **Controls**: Xbox Controller or Wii Remote (with pairing and a button test), the Xbox layout, air
+  control (flight style or direct) and vibration.
 - **Music**: where your MP3s go, the songs found there, buttons to open the folder or pick another
   one, and you can drop MP3s on the window to copy them in.
 - **Mods**: Dolphin-format texture packs on or off, and their folder.
