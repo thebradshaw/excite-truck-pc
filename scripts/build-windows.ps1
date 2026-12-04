@@ -309,6 +309,7 @@ if ($current -ne $stamp) {
     Run $git.Source @('-C', $aurora, 'apply', '--whitespace=nowarn', (Join-Path $Repo 'patches\0002-aurora-channel-colors.patch'))
     Run $git.Source @('-C', $ws, 'apply', '--whitespace=nowarn', (Join-Path $Repo 'patches\0003-xbox-button-prompts.patch'))
     Run $git.Source @('-C', $ws, 'apply', '--whitespace=nowarn', (Join-Path $Repo 'patches\0004-network-play.patch'))
+    Run $git.Source @('-C', $ws, 'apply', '--whitespace=nowarn', (Join-Path $Repo 'patches\0005-wii-remote-mode.patch'))
     # Network Play: the room library and the in-game layer with Excite Truck's hooks.
     $netLib = Join-Path $ws 'runtime\netplay'
     $netSrc = Join-Path $ws 'runtime\src\netplay'

@@ -113,6 +113,7 @@ if [ "$(cat "$WS/.et-patched" 2>/dev/null)" != "$PATCH_STAMP" ]; then
     git -C "$WS/aurora-main" apply --whitespace=nowarn "$REPO/patches/0002-aurora-channel-colors.patch"
     git -C "$WS" apply --whitespace=nowarn "$REPO/patches/0003-xbox-button-prompts.patch"
     git -C "$WS" apply --whitespace=nowarn "$REPO/patches/0004-network-play.patch"
+    git -C "$WS" apply --whitespace=nowarn "$REPO/patches/0005-wii-remote-mode.patch"
     "$REPO/scripts/netplay-files.sh" "$WS" truck
     cat "$REPO/tools/sdk_map/et_versions.inc" >> "$WS/runtime/include/guest_abi/guest_versions.inc"
     mkdir -p "$WS/projects/excite-truck"

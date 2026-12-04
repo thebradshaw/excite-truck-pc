@@ -26,6 +26,7 @@
 #include "scene.h"
 #include "setup_job.h"
 #include "vehicles.h"
+#include "wii_remote.h"
 
 extern const unsigned char et_font_barlow_regular[];
 extern const unsigned int et_font_barlow_regular_size;
@@ -801,7 +802,205 @@ void BotsControlsPage() {
     ImGui::Unindent(S(8));
 }
 
+// --- Wii Remote ---------------------------------------------------------------------------------
+
+void ThinProgressBar(ImDrawList* draw, float cx, float y, float width, float progress);
+
+bool g_wiiTestShown = false;   // the button test was drawn this frame (else the remote is let go)
+
+// A Wii Remote button for the button test: lit while held.
+void WiiButton(ImDrawList* draw, ImVec2 centre, const char* label, bool held) {
+    const ImU32 lit = IM_COL32(110, 200, 80, 255);
+    ImFont* font = F.small;
+    const ImVec2 size = font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.0f, label);
+    const float w = std::max(size.x + S(18), S(34)), h = S(30);
+    const ImVec2 min(centre.x - w * 0.5f, centre.y - h * 0.5f), max(centre.x + w * 0.5f, centre.y + h * 0.5f);
+    draw->AddRectFilled(min, max, held ? IM_COL32(110, 200, 80, 90) : IM_COL32(36, 38, 52, 255), h * 0.5f);
+    draw->AddRect(min, max, held ? lit : IM_COL32(150, 154, 176, 255), h * 0.5f, 0, held ? S(2.5f) : S(1.5f));
+    draw->AddText(font, font->FontSize, ImVec2(centre.x - size.x * 0.5f, centre.y - size.y * 0.5f), held ? kText : kTextDim,
+                  label);
+}
+
+void WiiButtonTest() {
+    g_wiiTestShown = true;
+    ImGui::Indent(S(8));
+    if (!wii_remote::TestPoll()) {
+        Paragraph("Press a button on the Wii Remote to connect it, then try its buttons here.");
+        ImGui::Unindent(S(8));
+        return;
+    }
+    const uint16_t b = wii_remote::TestButtons();
+    std::string line = "Press the buttons: each one lights up below.";
+    if (const int battery = wii_remote::TestBattery(); battery >= 0) {
+        line += " Battery " + std::to_string(battery) + "%.";
+    }
+    Paragraph(line, kText);
+    ImGui::Dummy(ImVec2(0, S(6)));
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    struct Item { const char* label; uint16_t bit; };
+    // Left to right as the remote is held sideways for these games: D-pad on the left.
+    static const Item kItems[] = {{"LEFT", 0x0008}, {"RIGHT", 0x0004}, {"UP", 0x0002},
+                                  {"DOWN", 0x0001}, {"A", 0x0800}, {"B", 0x0400}, {"-", 0x1000},
+                                  {"HOME", 0x8000}, {"+", 0x0010}, {"1", 0x0200}, {"2", 0x0100}};
+    float x = pos.x + S(22);
+    for (const Item& item : kItems) {
+        const float w = std::max(F.small->CalcTextSizeA(F.small->FontSize, FLT_MAX, 0.0f, item.label).x + S(18), S(34));
+        WiiButton(draw, ImVec2(x + w * 0.5f - S(17), pos.y + S(18)), item.label, (b & item.bit) != 0);
+        x += w + S(8);
+    }
+    ImGui::Dummy(ImVec2(0, S(40)));
+    ImGui::Unindent(S(8));
+}
+
+// The pairing walkthrough: get ready, press SYNC while the PC searches, then the result.
+void WiiPairing() {
+    const wii_remote::PairingState pair = wii_remote::Pairing();
+    ImGui::Indent(S(8));
+    if (pair.running) {
+        Paragraph("Press the red SYNC button on the Wii Remote now (next to the batteries). Its lights blink while it "
+                  "looks for this PC. Holding 1 and 2 together works too, but only until the remote switches off.",
+                  kText);
+        ImGui::Dummy(ImVec2(0, S(10)));
+        const ImVec2 pos = ImGui::GetCursorScreenPos();
+        const float width = S(320);
+        ThinProgressBar(ImGui::GetWindowDrawList(), pos.x + width * 0.5f, pos.y + S(4), width,
+                        std::min(1.0f, pair.seconds / pair.limit));
+        char text[64];
+        std::snprintf(text, sizeof text, "Searching... %d s", int(pair.seconds));
+        ImGui::GetWindowDrawList()->AddText(F.small, F.small->FontSize, ImVec2(pos.x + width + S(16), pos.y - S(4)),
+                                            kTextDim, text);
+        ImGui::Dummy(ImVec2(0, S(24)));
+        NavRow();
+        if (PageButton("Stop Searching", "Stops looking for a Wii Remote.")) {
+            wii_remote::CancelPairing();
+        }
+    } else if (pair.finished && pair.succeeded) {
+        Paragraph("Paired! " + (pair.status.empty() ? std::string() : pair.status + " ") +
+                      "Its first light shows below while you test it.",
+                  IM_COL32(150, 220, 120, 255));
+        ImGui::Dummy(ImVec2(0, S(6)));
+        NavRow();
+        if (PageButton("Pair Another", "Pairs one more Wii Remote (for a second player, or a spare).")) {
+            wii_remote::StartPairing();
+        }
+    } else {
+        if (pair.finished && !pair.cancelled) {
+            Paragraph("No Wii Remote paired. " + (pair.status.empty() ? std::string() : pair.status + " ") +
+                          "Check its batteries, keep it close to the PC, and press SYNC again just after you select "
+                          "Pair a Wii Remote.",
+                      kError);
+            ImGui::Dummy(ImVec2(0, S(6)));
+        }
+        Paragraph("To pair a Wii Remote with this PC:\n"
+                  "1.  Turn Bluetooth on.\n"
+                  "2.  Slide the battery cover off the back of the Wii Remote.\n"
+                  "3.  Select Pair a Wii Remote, then press the small red SYNC button next to the batteries.\n"
+                  "You only pair a remote once. After that, press any button on it to connect, like on a Wii.");
+        ImGui::Dummy(ImVec2(0, S(8)));
+        if (wii_remote::PairingSupported()) {
+            NavRow();
+            if (PageButton("Pair a Wii Remote", "Searches for a Wii Remote for up to a minute. Press its red SYNC "
+                                                "button once the search starts.")) {
+                wii_remote::StartPairing();
+            }
+        } else {
+#ifdef _WIN32
+            Paragraph("No Bluetooth adapter found. Plug one in (or turn Bluetooth on in Windows Settings), then come "
+                      "back here.", kError);
+#else
+            Paragraph("The launcher can't reach Bluetooth (BlueZ). Pair the Wii Remote in your desktop's Bluetooth "
+                      "settings instead (leave the PIN empty), then press a button on it.", kError);
+#endif
+        }
+    }
+    ImGui::Unindent(S(8));
+}
+
+// The original controls, as the Wii manuals give them (the game shows its own prompts too).
+void WiiControlsList() {
+    ImGui::Indent(S(8));
+    const ImU32 none = 0;
+    if (g_game == GameId::Bots) {
+        ControlLine("2", none, true, "Accelerate");
+        ControlLine("1", none, true, "Brake");
+        ControlLine("D-PAD", none, true, "Turbo (any direction on the + Control Pad)");
+        ControlLine("TILT", none, true, "Steer, and tilt in the air");
+        ControlLine("A", none, true, "Use an item, and reset after you stop");
+        ControlLine("SHAKE", none, true, "Bars, crashes and other actions: follow the game's prompts");
+        ControlLine("+", none, true, "Pause");
+    } else {
+        ControlLine("2", none, true, "Drive");
+        ControlLine("1", none, true, "Brake");
+        ControlLine("D-PAD", none, true, "Turbo (any direction on the + Control Pad)");
+        ControlLine("TILT", none, true, "Steer, and tilt the truck in the air");
+        ControlLine("A", none, true, "Reset the truck onto the track");
+        ControlLine("+", none, true, "Pause");
+    }
+    ImGui::Unindent(S(8));
+}
+
+void WiiRemoteControls() {
+    Heading("WII REMOTE");
+    ImGui::Indent(S(8));
+    const std::vector<wii_remote::Remote> remotes = wii_remote::Connected();
+    if (remotes.empty()) {
+        Paragraph("No Wii Remote is connected right now.", kTextDim);
+    } else {
+        std::string line;
+        for (const auto& r : remotes) {
+            if (!line.empty()) line += ", ";
+            line += r.name;
+        }
+        Paragraph(line + (remotes.size() == 1 ? " connected." : " connected."), IM_COL32(150, 220, 120, 255));
+    }
+    if (const std::string notice = wii_remote::Notice(); !notice.empty()) {
+        Paragraph(notice, kAmber);
+    }
+    ImGui::Unindent(S(8));
+    ImGui::Dummy(ImVec2(0, S(6)));
+    WiiPairing();
+    if (!remotes.empty()) {
+        Heading("BUTTON TEST");
+        WiiButtonTest();
+    }
+    Heading("CONTROLS");
+    WiiControlsList();
+    ImGui::Indent(S(8));
+    Paragraph("Hold the Wii Remote sideways, with the + Control Pad on your left, or put it in a Wii Wheel. "
+              "Wii Remote mode plays the game as it was on the Wii: its own button pictures, tilt steering and "
+              "motion controls. The game uses the first Wii Remote it finds, and the HOME button opens the game's "
+              "own HOME Menu.");
+    ImGui::Unindent(S(8));
+}
+
+// Xbox Controller or Wii Remote, at the top of the Controls page. Returns true for the Wii Remote.
+bool ControllerChoice() {
+    Heading("CONTROLLER");
+    int index = g_settings.wiiRemote ? 1 : 0;
+    if (ChoiceRow("Play With",
+            "Xbox Controller: the PC layout (RT to drive, A for turbo, the left stick steers) with Xbox button "
+            "pictures. Wii Remote: real Wii Remotes paired with this PC, played exactly as on the Wii, with the "
+            "game's own prompts and motion controls.",
+            {"XBOX CONTROLLER", "WII REMOTE"}, index)) {
+        g_settings.wiiRemote = index == 1;
+        cfg::SetWiiRemote(g_settings.wiiRemote);
+    }
+    if (g_settings.wiiRemote) {
+        WiiRemoteControls();
+        Heading("OPTIONS");
+        if (ToggleRow("Vibration", "Rumble in the Wii Remote when you land, crash and boost.", g_settings.rumble)) {
+            cfg::SetRumble(g_settings.rumble);
+        }
+        return true;
+    }
+    return false;
+}
+
 void ControlsPage() {
+    if (ControllerChoice()) {
+        return;
+    }
     if (g_game == GameId::Bots) {
         BotsControlsPage();
         return;
@@ -1842,6 +2041,7 @@ bool UiUpdateFonts(float windowWidth, float windowHeight) {
 }
 
 void UiShutdown() {
+    wii_remote::Shutdown();
     for (SDL_Texture*& texture : g_drawnVehicles) {
         if (texture) SDL_DestroyTexture(texture);
         texture = nullptr;
@@ -1916,6 +2116,10 @@ void UiFrame(float seconds) {
     ControllerHints(draw, ImVec2(W - margin, H - S(2)));
 
     ImGui::End();
+    if (!g_wiiTestShown) {
+        wii_remote::TestClose();
+    }
+    g_wiiTestShown = false;
     if (SDL_getenv("ET_LAUNCHER_DEBUG")) {
         static ImGuiID last = 0;
         if (g_focus != last) {
