@@ -107,6 +107,12 @@ void Session::SetActivity(const std::string& text) {
     if (text == myActivity_) return;
     myActivity_ = text;
     SendPresence(kToEveryone);
+    // And to the relay, for the open games list.
+    if (conn_ && status_ == Status::InRoom) {
+        Writer w;
+        w.u8(uint8_t(Msg::Status)).str(CleanText(text, kMaxActivityBytes));
+        conn_->Send(std::move(w.b));
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -119,6 +125,7 @@ void Session::Update() {
         if (e.kind == Event::Connected) {
             Hello h;
             h.create = cfg_.create;
+            h.listed = cfg_.listed;
             h.room = cfg_.room;
             h.password = cfg_.password;
             h.name = cfg_.name;
@@ -148,10 +155,16 @@ void Session::Update() {
                     }
                     members_[myId_] = Member{myId_, CleanText(cfg_.name, kMaxNameBytes), cfg_.color};
                     status_ = Status::InRoom;
+                    if (!myActivity_.empty()) {
+                        Writer s;
+                        s.u8(uint8_t(Msg::Status)).str(CleanText(myActivity_, kMaxActivityBytes));
+                        conn_->Send(std::move(s.b));
+                    }
                     break;
                 }
                 case Msg::Error: {
                     const ErrorCode code = ErrorCode(r.u8());
+                    failCode_ = uint8_t(code);
                     const std::string text = r.str();
                     error_ = text.empty() ? ErrorText(code) : text;
                     status_ = Status::Failed;

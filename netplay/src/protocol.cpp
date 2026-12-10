@@ -1,21 +1,25 @@
 #include "netplay/protocol.h"
 #include "netplay/relay.h"
 
+#include <algorithm>
+
 #include <cctype>
+#include <chrono>
+#include <random>
 
 namespace netplay {
 
 const char* ErrorText(ErrorCode code) {
     switch (code) {
         case ErrorCode::BadHello: return "The server didn't understand this game. Check the server address.";
-        case ErrorCode::RoomExists: return "A room with that name is already open. Pick another name, or join it instead.";
-        case ErrorCode::NoRoom: return "No room with that name is open. Check the spelling, or host it instead.";
-        case ErrorCode::RoomFull: return "That room is full (6 players).";
+        case ErrorCode::RoomExists: return "A game with that code is already open. Try again for a new code.";
+        case ErrorCode::NoRoom: return "No game with that code is open. Check the code, or ask the host for it again.";
+        case ErrorCode::RoomFull: return "That game is full (6 players).";
         case ErrorCode::WrongPassword: return "Wrong room password.";
-        case ErrorCode::WrongGame: return "That room is playing the other game.";
-        case ErrorCode::WrongBuild: return "That room's host has a different version of Excite PC. Everyone needs the same version.";
-        case ErrorCode::NameTaken: return "Someone in that room already uses that name.";
-        case ErrorCode::WrongVersion: return "The server runs a different Network Play version.";
+        case ErrorCode::WrongGame: return "That game is playing the other game.";
+        case ErrorCode::WrongBuild: return "That game's host has a different version of Excite PC. Everyone needs the same version.";
+        case ErrorCode::NameTaken: return "Someone in that game already uses your name. Change it with Your name and colour.";
+        case ErrorCode::WrongVersion: return "The Network Play server runs a different version. Update Excite PC (or the server).";
     }
     return "The server refused the connection.";
 }
@@ -23,8 +27,58 @@ const char* ErrorText(ErrorCode code) {
 std::vector<uint8_t> EncodeHello(const Hello& h) {
     Writer w;
     w.u8(uint8_t(Msg::Hello)).u16(h.version).u8(h.create ? 1 : 0).str(h.room).str(h.password).str(h.name);
-    w.u32(h.color).str(h.game).str(h.build);
+    w.u32(h.color).str(h.game).str(h.build).u8(h.listed ? 1 : 0);
     return std::move(w.b);
+}
+
+std::vector<uint8_t> EncodeList() {
+    Writer w;
+    w.u8(uint8_t(Msg::List)).u16(kProtocolVersion);
+    return std::move(w.b);
+}
+
+std::vector<uint8_t> EncodeRoomList(const std::vector<RoomInfo>& rooms) {
+    Writer w;
+    w.u8(uint8_t(Msg::RoomList)).u16(uint16_t(std::min<size_t>(rooms.size(), 200)));
+    for (size_t i = 0; i < rooms.size() && i < 200; ++i) {
+        const RoomInfo& r = rooms[i];
+        w.str(r.code).str(r.game).str(r.build).u8(uint8_t(r.players)).str(r.host).str(r.activity);
+    }
+    return std::move(w.b);
+}
+
+bool DecodeRoomList(Reader& r, std::vector<RoomInfo>& rooms) {
+    rooms.clear();
+    const uint16_t n = r.u16();
+    for (uint16_t i = 0; i < n && r.ok; ++i) {
+        RoomInfo info;
+        info.code = r.str();
+        info.game = r.str();
+        info.build = r.str();
+        info.players = r.u8();
+        info.host = r.str();
+        info.activity = r.str();
+        if (r.ok) rooms.push_back(std::move(info));
+    }
+    return r.ok;
+}
+
+std::string NewRoomCode() {
+    static const char kAlphabet[] = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    static std::mt19937 rng(std::random_device{}() ^ uint32_t(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::uniform_int_distribution<size_t> pick(0, sizeof kAlphabet - 2);
+    std::string code;
+    for (size_t i = 0; i < kRoomCodeLength; ++i) code.push_back(kAlphabet[pick(rng)]);
+    return code;
+}
+
+std::string CleanRoomCode(std::string_view typed) {
+    std::string code;
+    for (unsigned char c : typed) {
+        if (c == ' ' || c == '-' || c < 0x20) continue;
+        code.push_back(char(std::toupper(c)));
+    }
+    return CleanText(code, kMaxRoomBytes);
 }
 
 bool DecodeHello(Reader& r, Hello& h) {
@@ -36,6 +90,7 @@ bool DecodeHello(Reader& r, Hello& h) {
     h.color = r.u32();
     h.game = r.str();
     h.build = r.str();
+    h.listed = r.left() > 0 && r.u8() != 0;
     return r.ok;
 }
 
@@ -77,6 +132,17 @@ void RelayRooms::OnMessage(ConnId conn, const uint8_t* data, size_t size) {
     const Msg type = Msg(r.u8());
     auto it = conns_.find(conn);
 
+    if (it == conns_.end() && type == Msg::List) {
+        // The open games list: listed rooms only, then close.
+        std::vector<RoomInfo> list;
+        for (auto& [key, rm] : rooms_) {
+            if (!rm.listed) continue;
+            list.push_back(RoomInfo{rm.code, rm.game, rm.build, int(rm.members.size()), rm.host, rm.activity});
+        }
+        send_(conn, EncodeRoomList(list));
+        close_(conn);
+        return;
+    }
     if (it == conns_.end()) {
         Hello h;
         if (type != Msg::Hello || !DecodeHello(r, h)) return Fail(conn, ErrorCode::BadHello);
@@ -89,6 +155,9 @@ void RelayRooms::OnMessage(ConnId conn, const uint8_t* data, size_t size) {
         if (h.create) {
             if (room != rooms_.end()) return Fail(conn, ErrorCode::RoomExists);
             room = rooms_.emplace(key, Room{h.password, h.game, h.build, {}, {}}).first;
+            room->second.code = CleanText(h.room, kMaxRoomBytes);
+            room->second.host = name;
+            room->second.listed = h.listed;
         } else {
             if (room == rooms_.end()) return Fail(conn, ErrorCode::NoRoom);
             Room& rm = room->second;
@@ -120,8 +189,13 @@ void RelayRooms::OnMessage(ConnId conn, const uint8_t* data, size_t size) {
         return;
     }
 
-    if (type != Msg::Send) return;   // nothing else is valid once in a room; ignore it
     Room& rm = rooms_[it->second.roomKey];
+    if (type == Msg::Status) {
+        const std::string text = CleanText(r.str(), kMaxActivityBytes);
+        if (r.ok) rm.activity = text;
+        return;
+    }
+    if (type != Msg::Send) return;   // nothing else is valid once in a room; ignore it
     const uint8_t target = r.u8();
     if (!r.ok) return;
     Writer out;
@@ -142,12 +216,14 @@ void RelayRooms::OnClosed(ConnId conn) {
     conns_.erase(it);
     auto room = rooms_.find(c.roomKey);
     if (room == rooms_.end()) return;
+    const bool wasHost = room->second.info.count(c.id) && room->second.info[c.id].name == room->second.host;
     room->second.members.erase(c.id);
     room->second.info.erase(c.id);
     if (room->second.members.empty()) {
         rooms_.erase(room);
         return;
     }
+    if (wasHost) room->second.host = room->second.info.begin()->second.name;   // the longest in it
     Writer left;
     left.u8(uint8_t(Msg::Left)).u8(c.id);
     for (auto& [id, other] : room->second.members) send_(other, left.b);

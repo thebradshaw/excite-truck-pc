@@ -119,6 +119,7 @@ struct SessionConfig {
     uint32_t color = 0xFFFFFFFF;
     std::string game, build;
     bool create = false;
+    bool listed = false;      // create: show the room in the open games list
     // How long a race stays open to the room. Games where joiners still pick a vehicle after
     // picking the race in their menus (Excite Truck) give a little longer than kInviteSeconds.
     double inviteSeconds = kInviteSeconds;
@@ -135,6 +136,7 @@ public:
     enum class Status { Connecting, InRoom, Failed };
     Status GetStatus() const { return status_; }
     const std::string& Error() const { return error_; }   // Failed: why, for the player
+    uint8_t FailCode() const { return failCode_; }         // Failed by the relay: its ErrorCode, else 0
     uint8_t MyId() const { return myId_; }
     const SessionConfig& Config() const { return cfg_; }
     const std::map<uint8_t, Member>& Members() const { return members_; }   // includes me
@@ -197,6 +199,7 @@ private:
     std::unique_ptr<Connection> conn_;
     Status status_ = Status::Connecting;
     std::string error_;
+    uint8_t failCode_ = 0;
     uint8_t myId_ = 0;
     std::map<uint8_t, Member> members_;
     std::map<uint8_t, std::pair<std::string, uint32_t>> activity_;

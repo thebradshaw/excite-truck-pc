@@ -20,6 +20,7 @@
 #include "banner.h"
 #include "games.h"
 #include "launcher_config.h"
+#include "netplay/browser.h"
 #include "netplay/protocol.h"
 #include "netplay/relay_server.h"
 #include "netplay/session.h"
@@ -1770,9 +1771,9 @@ void UiInit(SDL_Window* window, SDL_Renderer* renderer) {
     if (const char* screen = SDL_getenv("ET_LAUNCHER_SCREEN")) {
         const std::string name = screen;
         if (name == "truck" || name == "bots") EnterGame(name == "truck" ? GameId::Truck : GameId::Bots);
-        if (name == "netplay") {   // ET_LAUNCHER_NETSTEP=0..4 picks the step
+        if (name == "netplay") {   // ET_LAUNCHER_NETSTEP=0..4 picks the screen (list, you, host, code, advanced)
             NetplayOpen();
-            if (const char* step = SDL_getenv("ET_LAUNCHER_NETSTEP")) g_net.step = std::clamp(std::atoi(step), 0, int(kNetGoStep));
+            if (const char* step = SDL_getenv("ET_LAUNCHER_NETSTEP")) NetGoTo(std::clamp(std::atoi(step), 0, int(kNetScreenCount) - 1));
         }
     }
     if (const char* page = SDL_getenv("ET_LAUNCHER_PAGE")) {

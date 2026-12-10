@@ -1,19 +1,35 @@
 # Network Play relay on Cloudflare (free)
 
-This is the default room server for Network Play. It only passes messages between players in the
-same room; it stores nothing.
+This is the default server for Network Play. It only passes messages between players in the same
+game and keeps the open games list; it stores nothing. The free Workers plan is enough.
 
-One-time setup (about 5 minutes):
+## Automatic deploys (recommended, one-time setup of about 5 minutes)
 
-1. Make a free account at https://dash.cloudflare.com/sign-up
-2. Install Node.js LTS from https://nodejs.org
-3. Double-click deploy-windows.bat (Windows), or in this folder run:
+GitHub uploads the relay to Cloudflare by itself whenever this folder changes on `main`
+(`.github/workflows/deploy-relay.yml`). It needs two secrets:
 
-       npx wrangler login
-       npx wrangler deploy
+1. Make a free Cloudflare account at https://dash.cloudflare.com/sign-up if you don't have one.
+2. **API token:** https://dash.cloudflare.com/profile/api-tokens > *Create Token* > use the
+   **Edit Cloudflare Workers** template > *Continue to summary* > *Create Token*. Copy it.
+3. **Account ID:** on https://dash.cloudflare.com open *Workers & Pages*; the Account ID is in the
+   right-hand column. Copy it.
+4. In GitHub: the repository > *Settings* > *Secrets and variables* > *Actions* >
+   *New repository secret*. Add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+5. First deploy: the repository > *Actions* > *Deploy Network Play relay* > *Run workflow*.
+   The log ends with the address, like `https://excite-netplay.<your-name>.workers.dev`.
 
-4. Wrangler prints the address, like `https://excite-netplay.<your-name>.workers.dev`.
-   Players use it as `wss://excite-netplay.<your-name>.workers.dev` (the launcher's
-   Network Play > Server field; the setup can bake it in as the default).
+The launcher uses it as `wss://excite-netplay.<your-name>.workers.dev`. Put that address in
+`ET_NETPLAY_SERVER` in `launcher/CMakeLists.txt` so every build has it built in and players never
+type it. (The address stays the same across deploys.)
 
-Test locally: `npx wrangler dev`, then `netplay_test ws://127.0.0.1:8787`.
+## By hand (backup)
+
+Install Node.js LTS from https://nodejs.org, then double-click `deploy-windows.bat`, or run in
+this folder:
+
+    npx wrangler login
+    npx wrangler deploy
+
+## Testing locally
+
+`npx wrangler dev`, then `netplay_test ws://127.0.0.1:8787` (the same checks as the C++ relay).

@@ -5,6 +5,7 @@ project(excite_netplay CXX)
 
 if(NOT TARGET excite_netplay)
 add_library(excite_netplay STATIC
+    src/browser.cpp
     src/connection.cpp
     src/protocol.cpp
     src/relay_server.cpp

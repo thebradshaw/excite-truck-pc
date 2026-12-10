@@ -16,7 +16,7 @@
 
 namespace netplay {
 
-constexpr uint16_t kProtocolVersion = 1;
+constexpr uint16_t kProtocolVersion = 2;
 constexpr int kMaxPlayers = 6;            // per room, and so per race
 constexpr uint16_t kDefaultPort = 47630;  // "host on this PC"
 constexpr uint8_t kToEveryone = 0xFF;
@@ -25,13 +25,17 @@ constexpr size_t kMaxRoomBytes = 32;
 constexpr size_t kMaxMessageBytes = 16 * 1024;
 
 enum class Msg : uint8_t {
-    Hello = 1,    // C->S  u16 version, u8 create, str room, str password, str name, u32 color, str game, str build
+    Hello = 1,    // C->S  u16 version, u8 create, str room, str password, str name, u32 color, str game, str build,
+                  //       u8 listed (1 = shown in the open games list)
     Welcome = 2,  // S->C  u8 your id, u8 count, count x {u8 id, str name, u32 color}
     Error = 3,    // S->C  u8 code, str text; the relay closes the connection after it
     Joined = 4,   // S->C  u8 id, str name, u32 color
     Left = 5,     // S->C  u8 id
     Send = 6,     // C->S  u8 target (kToEveryone or an id), payload to the end
     Recv = 7,     // S->C  u8 from, payload to the end
+    List = 8,     // C->S  instead of Hello: u16 version. The relay answers RoomList and closes.
+    RoomList = 9, // S->C  u16 count, count x {str code, str game, str build, u8 players, str host, str activity}
+    Status = 10,  // C->S  str activity: what the sender is doing, shown in the open games list
 };
 
 enum class ErrorCode : uint8_t {
@@ -106,7 +110,28 @@ struct Hello {
     uint32_t color = 0xFFFFFFFF;
     std::string game;    // "excite_truck" or "excitebots"
     std::string build;   // players in one room must run the same build
+    bool listed = false; // shown in the open games list (otherwise joined only by its code)
 };
+
+// One open game, as the open games list shows it.
+struct RoomInfo {
+    std::string code;      // the room's name: what joiners send in Hello::room
+    std::string game, build;
+    int players = 0;
+    std::string host;      // the name of the member who opened it (or the longest in it)
+    std::string activity;  // the latest Status any member sent ("Racing Canada 1")
+};
+
+constexpr size_t kRoomCodeLength = 4;
+constexpr size_t kMaxActivityBytes = 48;
+// A new random room code: 4 letters and digits, without look-alikes (0/O, 1/I/L).
+std::string NewRoomCode();
+// Upper-cases a typed code and drops spaces and dashes ("kq7-m" -> "KQ7M").
+std::string CleanRoomCode(std::string_view typed);
+
+std::vector<uint8_t> EncodeList();
+std::vector<uint8_t> EncodeRoomList(const std::vector<RoomInfo>& rooms);
+bool DecodeRoomList(Reader& r, std::vector<RoomInfo>& rooms);
 
 std::vector<uint8_t> EncodeHello(const Hello& h);
 bool DecodeHello(Reader& r, Hello& h);

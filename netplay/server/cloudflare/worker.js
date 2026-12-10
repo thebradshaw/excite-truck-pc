@@ -3,28 +3,29 @@
 //
 // All rooms live in one Durable Object, so every player reaches the same instance.
 
-const PROTOCOL_VERSION = 1;
+const PROTOCOL_VERSION = 2;
 const MAX_PLAYERS = 6;
 const MAX_NAME = 24;
 const MAX_ROOM = 32;
 const MAX_MESSAGE = 16 * 1024;
+const MAX_ACTIVITY = 48;
 const TO_EVERYONE = 0xff;
 
-const Msg = { Hello: 1, Welcome: 2, Error: 3, Joined: 4, Left: 5, Send: 6, Recv: 7 };
+const Msg = { Hello: 1, Welcome: 2, Error: 3, Joined: 4, Left: 5, Send: 6, Recv: 7, List: 8, RoomList: 9, Status: 10 };
 const Err = {
   BadHello: 1, RoomExists: 2, NoRoom: 3, RoomFull: 4, WrongPassword: 5,
   WrongGame: 6, WrongBuild: 7, NameTaken: 8, WrongVersion: 9,
 };
 const ErrText = {
   1: "The server didn't understand this game. Check the server address.",
-  2: "A room with that name is already open. Pick another name, or join it instead.",
-  3: "No room with that name is open. Check the spelling, or host it instead.",
-  4: "That room is full (6 players).",
+  2: "A game with that code is already open. Try again for a new code.",
+  3: "No game with that code is open. Check the code, or ask the host for it again.",
+  4: "That game is full (6 players).",
   5: "Wrong room password.",
-  6: "That room is playing the other game.",
-  7: "That room's host has a different version of Excite PC. Everyone needs the same version.",
-  8: "Someone in that room already uses that name.",
-  9: "The server runs a different Network Play version.",
+  6: "That game is playing the other game.",
+  7: "That game's host has a different version of Excite PC. Everyone needs the same version.",
+  8: "Someone in that game already uses your name. Change it with Your name and colour.",
+  9: "The Network Play server runs a different version. Update Excite PC (or the server).",
 };
 
 const enc = new TextEncoder();
@@ -77,7 +78,8 @@ const roomKey = (r) => cleanText(r, MAX_ROOM).toLowerCase();
 export class Relay {
   constructor(state, env) {
     this.state = state;
-    this.rooms = new Map();   // key -> {password, game, build, members: Map(id -> {ws, name, color})}
+    // key -> {code, password, game, build, listed, host, activity, members: Map(id -> {ws, name, color})}
+    this.rooms = new Map();
     this.conns = new Map();   // ws -> {key, id}
   }
 
@@ -111,6 +113,17 @@ export class Relay {
     const type = r.u8();
     const conn = this.conns.get(ws);
 
+    if (!conn && type === Msg.List) {
+      // The open games list: listed rooms only, then close.
+      const listed = [...this.rooms.values()].filter((rm) => rm.listed).slice(0, 200);
+      const w = new Writer().u8(Msg.RoomList).u16(listed.length);
+      for (const rm of listed) {
+        w.str(rm.code).str(rm.game).str(rm.build).u8(rm.members.size).str(rm.host).str(rm.activity);
+      }
+      this.send(ws, w.done());
+      try { ws.close(1000, "list"); } catch (_) {}
+      return;
+    }
     if (!conn) {
       if (type !== Msg.Hello) return this.fail(ws, Err.BadHello);
       const h = {
@@ -118,6 +131,7 @@ export class Relay {
         color: r.u32(), game: r.str(), build: r.str(),
       };
       if (!r.ok) return this.fail(ws, Err.BadHello);
+      h.listed = r.at < bytes.length && r.u8() !== 0;
       if (h.version !== PROTOCOL_VERSION) return this.fail(ws, Err.WrongVersion);
       const key = roomKey(h.room);
       const name = cleanText(h.name, MAX_NAME);
@@ -126,7 +140,10 @@ export class Relay {
       let room = this.rooms.get(key);
       if (h.create) {
         if (room) return this.fail(ws, Err.RoomExists);
-        room = { password: h.password, game: h.game, build: h.build, members: new Map() };
+        room = {
+          code: cleanText(h.room, MAX_ROOM), password: h.password, game: h.game, build: h.build,
+          listed: h.listed, host: name, activity: "", members: new Map(),
+        };
         this.rooms.set(key, room);
       } else {
         if (!room) return this.fail(ws, Err.NoRoom);
@@ -153,9 +170,14 @@ export class Relay {
       return;
     }
 
-    if (type !== Msg.Send) return;
     const room = this.rooms.get(conn.key);
     if (!room) return;
+    if (type === Msg.Status) {
+      const text = r.str();
+      if (r.ok) room.activity = cleanText(text, MAX_ACTIVITY);
+      return;
+    }
+    if (type !== Msg.Send) return;
     const target = r.u8();
     if (!r.ok) return;
     const out = new Writer().u8(Msg.Recv).u8(conn.id).bytes(bytes.subarray(2)).done();
@@ -172,10 +194,14 @@ export class Relay {
     this.conns.delete(ws);
     const room = this.rooms.get(conn.key);
     if (!room) return;
+    const leaving = room.members.get(conn.id);
     room.members.delete(conn.id);
     if (room.members.size === 0) {
       this.rooms.delete(conn.key);
       return;
+    }
+    if (leaving && leaving.name === room.host) {
+      room.host = [...room.members.entries()].sort((a, b) => a[0] - b[0])[0][1].name;   // the longest in it
     }
     const left = new Writer().u8(Msg.Left).u8(conn.id).done();
     for (const m of room.members.values()) this.send(m.ws, left);

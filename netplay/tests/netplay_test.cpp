@@ -2,6 +2,7 @@
 //   netplay_test [ws-url]   (without a URL it starts its own relay on a free port)
 #include "netplay/connection.h"
 #include "netplay/relay_server.h"
+#include "netplay/browser.h"
 #include "netplay/session.h"
 
 #include <chrono>
@@ -42,6 +43,22 @@ static void TestParseUrl() {
     CHECK(!ParseUrl("ws://:12", u));
     CHECK(RoomKey("  Chris's Room ") == "chris's room");
     CHECK(ScaleRequirement(100, 2) == 200 && SoloStars(220, 2) == 110);
+    CHECK(CleanRoomCode(" kq7-m ") == "KQ7M");
+    const std::string code = NewRoomCode();
+    CHECK(code.size() == kRoomCodeLength && code.find_first_of("01OIL") == std::string::npos);
+}
+
+// The open games list, as the launcher asks for it.
+static std::vector<RoomInfo> ListRooms(const std::string& url, std::initializer_list<Session*> keep) {
+    RoomBrowser browser;
+    browser.Refresh(url);
+    for (int i = 0; i < 400 && browser.GetState() == RoomBrowser::State::Asking; ++i) {
+        browser.Update();
+        for (Session* s : keep) s->Update();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    CHECK(browser.GetState() == RoomBrowser::State::Done);
+    return browser.Rooms();
 }
 
 int main(int argc, char** argv) {
@@ -79,7 +96,7 @@ int main(int argc, char** argv) {
     {
         Session ghost(cfg("Ghost", false, "No Such Room"), clock);
         CHECK(Pump({&ghost}, [&] { return ghost.GetStatus() == Session::Status::Failed; }));
-        CHECK(ghost.Error().find("No room") != std::string::npos);
+        CHECK(ghost.Error().find("No game") != std::string::npos);
     }
 
     Session a(cfg("Chris", true), clock);
@@ -104,6 +121,24 @@ int main(int argc, char** argv) {
         CHECK(og.Error().find("other game") != std::string::npos);
     }
     CHECK(Pump({&a, &b, &c}, [&] { return a.Members().size() == 3; }));
+
+    // The open games list: a listed room shows with its host, player count and activity; the
+    // private one ("Test Room") doesn't.
+    {
+        auto open = cfg("Lee", true, "AB2C");
+        open.password = "";
+        open.listed = true;
+        Session l(open, clock);
+        CHECK(Pump({&l}, [&] { return l.GetStatus() == Session::Status::InRoom; }));
+        l.SetActivity("Racing Canada 1");
+        Pump({&l}, [] { return false; }, 0.3);
+        const auto rooms = ListRooms(url, {&a, &b, &c, &l});
+        CHECK(rooms.size() == 1);
+        if (!rooms.empty()) {
+            CHECK(rooms[0].code == "AB2C" && rooms[0].host == "Lee" && rooms[0].players == 1);
+            CHECK(rooms[0].activity == "Racing Canada 1" && rooms[0].game == "excite_truck");
+        }
+    }
 
     // Chris starts Canada 1. Mia joins, Sam does something else.
     a.StartRace("canada_1", "Canada Excite Race 1", "bronze");

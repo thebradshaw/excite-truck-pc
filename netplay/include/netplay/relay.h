@@ -32,6 +32,10 @@ private:
         std::string password, game, build;
         std::map<uint8_t, ConnId> members;     // id -> connection
         std::map<uint8_t, Member> info;
+        std::string code;       // the room name as the host typed it (shown in the list)
+        std::string host;       // name shown in the open games list
+        std::string activity;
+        bool listed = false;
     };
     struct Conn {
         std::string roomKey;

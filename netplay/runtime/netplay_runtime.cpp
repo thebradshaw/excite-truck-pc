@@ -72,6 +72,7 @@ void Start() {
     c.color = uint32_t(std::strtoul(Env("WC_NET_COLOR"), nullptr, 16));
     if (c.color == 0) c.color = 0xFFFFFFFF;
     c.create = std::string(Env("WC_NET_CREATE")) == "1";
+    c.listed = std::string(Env("WC_NET_LISTED")) == "1";
     c.game = Env("WC_NET_GAME");
     c.build = Env("WC_NET_BUILD");
     // Joiners pick the race in the course menu and then a vehicle before the race
@@ -265,7 +266,7 @@ void DrawOverlay() {
         switch (s.GetStatus()) {
             case netplay::Session::Status::Connecting: line = "Network Play: connecting..."; break;
             case netplay::Session::Status::InRoom:
-                line = "Network Play  \xC2\xB7  " + s.Config().room + "  \xC2\xB7  " + std::to_string(s.Members().size()) +
+                line = "Network Play  \xC2\xB7  code " + s.Config().room + "  \xC2\xB7  " + std::to_string(s.Members().size()) +
                        (s.Members().size() == 1 ? " player" : " players");
                 break;
             case netplay::Session::Status::Failed:
@@ -352,11 +353,12 @@ void DrawOverlay() {
         const bool canJoin = g.bridge && g.bridge->CanJoinNow();
         const bool unlocked = g.bridge && g.bridge->CupUnlocked(inv.cupKey);
         std::vector<std::pair<std::string, ImU32>> lines;
-        lines.push_back({inv.fromName + " is starting " + inv.title + "  (" + Seconds(inv.secondsLeft) + "s)", Rgba(s.ColorOf(inv.from))});
+        lines.push_back({inv.fromName + " started " + inv.title + "  \xC2\xB7  " + Seconds(inv.secondsLeft) + "s left to join",
+                         Rgba(s.ColorOf(inv.from))});
         const bool byView = g.bridge && g.bridge->JoinsByView();
         lines.push_back({!unlocked  ? "Not unlocked in your save"
                          : !canJoin ? "Finish your race to join the next one"
-                         : byView   ? "View: join this race"
+                         : byView   ? "Press View to join"
                                     : "Pick " + inv.title + " in your menu to join",
                          unlocked && canJoin ? text : dim});
         centerPanel(H * 0.10f, lines);
