@@ -1,0 +1,311 @@
+diff --git a/include/aurora/aurora.h b/include/aurora/aurora.h
+index 0f2a02a..0e83d17 100644
+--- a/include/aurora/aurora.h
++++ b/include/aurora/aurora.h
+@@ -131,6 +131,8 @@ typedef struct {
+ 
+   // Keeps the window hidden for the whole run without pausing rendering.
+   bool startHidden;
++  // Applies maxTextureAnisotropy to every mipmapped texture, not only those the game asks for.
++  bool forceTextureAnisotropy;
+ } AuroraConfig;
+ 
+ typedef enum {
+diff --git a/lib/dolphin/gx/GXLighting.cpp b/lib/dolphin/gx/GXLighting.cpp
+index 4a88255..6b465d3 100644
+--- a/lib/dolphin/gx/GXLighting.cpp
++++ b/lib/dolphin/gx/GXLighting.cpp
+@@ -184,13 +184,15 @@ void GXSetChanAmbColor(GXChannelID id, GXColor color) {
+   // XF ambient color registers: 0x100A (chan 0), 0x100B (chan 1)
+   u32 packed = (static_cast<u32>(color.r) << 24) | (static_cast<u32>(color.g) << 16) |
+                (static_cast<u32>(color.b) << 8) | static_cast<u32>(color.a);
+-  if (id == GX_COLOR0 || id == GX_ALPHA0) {
+-    __gx->ambColor[0] = packed;
+-    GX_WRITE_XF_REG(0xA, packed);
++  // GX_COLORn replaces only RGB and GX_ALPHAn only alpha, as in the real SDK.
++  const int chan = (id == GX_COLOR0 || id == GX_ALPHA0) ? 0 : 1;
++  if (id == GX_COLOR0 || id == GX_COLOR1) {
++    packed = (packed & 0xFFFFFF00u) | (__gx->ambColor[chan] & 0xFFu);
+   } else {
+-    __gx->ambColor[1] = packed;
+-    GX_WRITE_XF_REG(0xB, packed);
++    packed = (__gx->ambColor[chan] & 0xFFFFFF00u) | (packed & 0xFFu);
+   }
++  __gx->ambColor[chan] = packed;
++  GX_WRITE_XF_REG(chan == 0 ? 0xA : 0xB, packed);
+   __gx->bpSent = 0;
+ }
+ 
+@@ -209,13 +211,15 @@ void GXSetChanMatColor(GXChannelID id, GXColor color) {
+   // XF material color registers: 0x100C (chan 0), 0x100D (chan 1)
+   u32 packed = (static_cast<u32>(color.r) << 24) | (static_cast<u32>(color.g) << 16) |
+                (static_cast<u32>(color.b) << 8) | static_cast<u32>(color.a);
+-  if (id == GX_COLOR0 || id == GX_ALPHA0) {
+-    __gx->matColor[0] = packed;
+-    GX_WRITE_XF_REG(0xC, packed);
++  // GX_COLORn replaces only RGB and GX_ALPHAn only alpha, as in the real SDK.
++  const int chan = (id == GX_COLOR0 || id == GX_ALPHA0) ? 0 : 1;
++  if (id == GX_COLOR0 || id == GX_COLOR1) {
++    packed = (packed & 0xFFFFFF00u) | (__gx->matColor[chan] & 0xFFu);
+   } else {
+-    __gx->matColor[1] = packed;
+-    GX_WRITE_XF_REG(0xD, packed);
++    packed = (__gx->matColor[chan] & 0xFFFFFF00u) | (packed & 0xFFu);
+   }
++  __gx->matColor[chan] = packed;
++  GX_WRITE_XF_REG(chan == 0 ? 0xC : 0xD, packed);
+   __gx->bpSent = 0;
+ }
+ 
+diff --git a/lib/gfx/recording.cpp b/lib/gfx/recording.cpp
+index 6981e05..3010ae1 100644
+--- a/lib/gfx/recording.cpp
++++ b/lib/gfx/recording.cpp
+@@ -1,3 +1,5 @@
++#include <cstdio>
++#include <cstdlib>
+ #include "recording.hpp"
+ 
+ #include "encoding.hpp"
+@@ -1267,7 +1269,17 @@ Range push_indices(const uint8_t* data, size_t length, size_t alignment) {
+   if (!check_recording("push_indices")) {
+     return {};
+   }
+-  return push(current_frame_packet().indices, data, length, alignment);
++  auto r = push(current_frame_packet().indices, data, length, alignment);
++  // Read the setting once: getenv on every index push cost tens of ms per frame on Windows.
++  static const bool traceIdx = std::getenv("WC_TRACE_IDX") != nullptr;
++  if (traceIdx) {
++    static uint64_t maxEnd = 0;
++    if (r.offset + r.size > maxEnd) {
++      maxEnd = r.offset + r.size;
++      fprintf(stderr, "[idx] frame index high water %llu bytes\n", (unsigned long long)maxEnd);
++    }
++  }
++  return r;
+ }
+ 
+ Range push_uniform(const uint8_t* data, size_t length) {
+diff --git a/lib/gfx/resources.hpp b/lib/gfx/resources.hpp
+index 3fdc0ee..9190f92 100644
+--- a/lib/gfx/resources.hpp
++++ b/lib/gfx/resources.hpp
+@@ -5,8 +5,8 @@
+ namespace aurora::gfx {
+ inline constexpr bool UseTextureBuffer = true;
+ inline constexpr uint64_t UniformBufferSize = 25165824; // 24 MiB
+-inline constexpr uint64_t VertexBufferSize = 5242880;   // 5 MiB
+-inline constexpr uint64_t IndexBufferSize = 2097152;    // 2 MiB
++inline constexpr uint64_t VertexBufferSize = 8388608;   // 8 MiB
++inline constexpr uint64_t IndexBufferSize = 8388608;    // 8 MiB (2 MiB overflowed in an Excite Truck race)
+ inline constexpr uint64_t StorageBufferSize = 8388608;  // 8 MiB
+ inline constexpr uint64_t TextureUploadSize = 25165824; // 24 MiB
+ 
+diff --git a/lib/gfx/texture.cpp b/lib/gfx/texture.cpp
+index 029a3d0..f5c090a 100644
+--- a/lib/gfx/texture.cpp
++++ b/lib/gfx/texture.cpp
+@@ -310,6 +310,9 @@ wgpu::SamplerDescriptor TextureBind::get_descriptor() const noexcept {
+   float minLod = texObj.min_lod();
+   float maxLod = texObj.max_lod();
+   u16 maxAnisotropy = wgpu_aniso(texObj.max_aniso());
++  if (webgpu::g_graphicsConfig.forceTextureAnisotropy) {
++    maxAnisotropy = std::max<u16>(webgpu::g_graphicsConfig.textureAnisotropy, 1);
++  }
+   if (ref && ref->isReplacement) {
+     minLod = 0.f;
+     maxLod = 1000.f;
+diff --git a/lib/gx/fifo.cpp b/lib/gx/fifo.cpp
+index afe6328..67b1f0f 100644
+--- a/lib/gx/fifo.cpp
++++ b/lib/gx/fifo.cpp
+@@ -26,7 +26,7 @@ uint32_t sDlWritePos = 0;
+ namespace {
+ constexpr Module Log{"aurora::gx::fifo"};
+ constexpr auto kProcessingMode = ProcessingMode::Thread;
+-constexpr uint32_t kDrawBatchSize = 1;
++constexpr uint32_t kDrawBatchSize = 64;
+ 
+ bool sFrameActive = false;
+ uint32_t sPendingDraws = 0;
+diff --git a/lib/gx/gx.cpp b/lib/gx/gx.cpp
+index e373bf0..f69fa1e 100644
+--- a/lib/gx/gx.cpp
++++ b/lib/gx/gx.cpp
+@@ -612,6 +612,23 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
+     }
+   }
+   config.shaderConfig.numIndStages = g_gxState.numIndStages;
++  {
++    bool anyIndirect = false;
++    bool allNearest = true;
++    for (u32 i = 0; i < config.shaderConfig.tevStageCount; ++i) {
++      const auto& stage = config.shaderConfig.tevStages[i];
++      if (stage.indTexMtxId == GX_ITM_OFF || stage.indTexStage >= g_gxState.numIndStages) {
++        continue;
++      }
++      anyIndirect = true;
++      const auto map = underlying(stage.texMapId);
++      if (stage.texMapId == GX_TEXMAP_NULL || map >= MaxTextures ||
++          g_gxState.loadedTextures[map].mag_filter() != GX_NEAR) {
++        allNearest = false;
++      }
++    }
++    config.shaderConfig.indNearestBase = anyIndirect && allNearest;
++  }
+   for (u8 i = 0; i < MaxColorChannels; ++i) {
+     const auto& cc = g_gxState.colorChannelConfig[i];
+     if (cc.lightingEnabled) {
+diff --git a/lib/gx/gx.hpp b/lib/gx/gx.hpp
+index 02be26a..f6e7719 100644
+--- a/lib/gx/gx.hpp
++++ b/lib/gx/gx.hpp
+@@ -521,7 +521,9 @@ struct ShaderConfig {
+   u8 zTextureOp : 2 = GX_ZT_DISABLE;
+   u8 zTextureFormat : 2 = 0;
+   u8 forceAlphaOne : 1 = false;
+-  u8 pad2 : 3 = 0;
++  // Every indirect TEV stage samples a nearest-filtered texture (see shader.cpp).
++  u8 indNearestBase : 1 = false;
++  u8 pad2 : 2 = 0;
+   std::array<AttrConfig, MaxVtxAttr> attrs;
+   std::array<TevSwap, MaxTevSwap> tevSwapTable;
+   std::array<TevStage, MaxTevStages> tevStages;
+diff --git a/lib/gx/regs.cpp b/lib/gx/regs.cpp
+index e709ab6..a516d81 100644
+--- a/lib/gx/regs.cpp
++++ b/lib/gx/regs.cpp
+@@ -504,6 +504,9 @@ void bp_tex(u8 reg, u32 value) noexcept {
+   auto& slot = g_gxState.loadedTextures[texMapId];
+   switch (kind) {
+   case 0: // Mode0
++    if (((slot.mode0 ^ value) >> 4) & 1) {
++      g_gxState.dirty |= DirtyPipeline; // mag filter feeds ShaderConfig::indNearestBase
++    }
+     slot.mode0 = value;
+     break;
+   case 1: // Mode1
+diff --git a/lib/gx/shader.cpp b/lib/gx/shader.cpp
+index e2e481e..5e4ccb3 100644
+--- a/lib/gx/shader.cpp
++++ b/lib/gx/shader.cpp
+@@ -1,3 +1,5 @@
++#include <cstdio>
++#include <cstdlib>
+ #include "../gfx/hash.hpp"
+ #include "../gfx/types.hpp"
+ 
+@@ -1497,11 +1499,17 @@ std::string build_shader_source(const ShaderConfig& config, DstAlphaMode dstAlph
+   };
+ 
+   // Texture coordinates in GX's S17.7 texel space.
++  // Indirect texturing works on 1/128-texel fixed-point coordinates. Truncating an interpolated
++  // float lands one unit low on some GPUs when the exact value is a whole number, and sampling
++  // at an exact texel edge can pick either neighbour. Both showed up as thin lines across the
++  // Bink menu video (which shifts pixels through 128x4 / 64x4 indirect tables) on AMD GPUs.
++  // A small bias before truncating, and sampling half a fixed unit inside the texel, give the
++  // texel GX's floor() would pick.
+   std::array<bool, MaxTexCoord> emittedFixedTexCoord{};
+   const auto fixed_texcoord_name = [&](u32 texCoordId) {
+     if (!emittedFixedTexCoord[texCoordId]) {
+       fragmentFnPre += fmt::format(
+-          "\n    let tex{0}_fixed_uv = vec2i(tex{0}_uv * ubuf.texcoord_scale[{0}].xy * 128.0);", texCoordId);
++          "\n    let tex{0}_fixed_uv = vec2i(tex{0}_uv * ubuf.texcoord_scale[{0}].xy * 128.0 + 0.125);", texCoordId);
+       emittedFixedTexCoord[texCoordId] = true;
+     }
+     return fmt::format("tex{}_fixed_uv", texCoordId);
+@@ -1515,12 +1523,46 @@ std::string build_shader_source(const ShaderConfig& config, DstAlphaMode dstAlph
+     const auto& indStage = config.indStages[i];
+     const u32 texCoordId = underlying(indStage.texCoordId);
+     const u32 texMapId = underlying(indStage.texMapId);
+-    const auto fixedUv = fixed_texcoord_name(texCoordId);
++    std::string fixedUv = fixed_texcoord_name(texCoordId);
++    // The Bink menu video turns its linearly decoded planes into GX tiles by shifting every
++    // pixel through 128x4 / 64x4 offset tables, indexed by a second texcoord that is the main
++    // one divided by 8. GX evaluates both at the pixel centre in fixed point, so they always
++    // agree. Upscaled, fragments land right on a table edge, the two separately interpolated
++    // coordinates round to different sides, and the pixel fetches a texel from the wrong tile:
++    // thin lines across the video. When the shifted textures are point-sampled, look the table
++    // up at the centre of the texel the main coordinate selects, mapped through the screen-space
++    // derivatives of both coordinates. The main texel is unchanged, and the table entry is then
++    // always the one that texel belongs to.
++    s32 baseCoord = -1;
++    if (config.indNearestBase) {
++      for (u32 t = 0; t < config.tevStageCount; ++t) {
++        const auto& ts = config.tevStages[t];
++        if (ts.indTexMtxId != GX_ITM_OFF && underlying(ts.indTexStage) == static_cast<u32>(i) &&
++            ts.texCoordId != GX_TEXCOORD_NULL) {
++          baseCoord = static_cast<s32>(underlying(ts.texCoordId));
++          break;
++        }
++      }
++    }
++    if (baseCoord >= 0) {
++      fragmentFnPre += fmt::format(
++          "\n    let indlk{0}_p0 = tex{1}_uv * ubuf.texcoord_scale[{1}].xy;"
++          "\n    let indlk{0}_p1 = tex{2}_uv * ubuf.texcoord_scale[{2}].xy;"
++          "\n    let indlk{0}_j0 = mat2x2f(dpdxFine(indlk{0}_p0), dpdyFine(indlk{0}_p0));"
++          "\n    let indlk{0}_j1 = mat2x2f(dpdxFine(indlk{0}_p1), dpdyFine(indlk{0}_p1));"
++          "\n    let indlk{0}_det = determinant(indlk{0}_j0);"
++          "\n    let indlk{0}_inv = mat2x2f(indlk{0}_j0[1][1], -indlk{0}_j0[0][1], -indlk{0}_j0[1][0], indlk{0}_j0[0][0])"
++          " * select(0.0, 1.0 / indlk{0}_det, abs(indlk{0}_det) > 1e-12);"
++          "\n    let indlk{0}_delta = floor(indlk{0}_p0 + 0.125 / 128.0) + 0.5 - indlk{0}_p0;"
++          "\n    let indlk{0}_fixed_uv = vec2i((indlk{0}_p1 + indlk{0}_j1 * (indlk{0}_inv * indlk{0}_delta)) * 128.0 + 0.125);",
++          i, baseCoord, texCoordId);
++      fixedUv = fmt::format("indlk{}_fixed_uv", i);
++    }
+     fragmentFnPre += fmt::format(
+         "\n    // Indirect stage {0}"
+         "\n    let ind{0}_sample_fixed = {2} >> vec2u({3}u, {4}u);"
+         "\n    var t_IndTexCoord{0} = round(255.0 * textureSampleBias(tex{1}, tex{1}_samp, "
+-        "vec2f(ind{0}_sample_fixed) / (ubuf.tex{1}_size_bias.xy * 128.0), ubuf.tex{1}_size_bias.z).abg);",
++        "(vec2f(ind{0}_sample_fixed) + 0.5) / (ubuf.tex{1}_size_bias.xy * 128.0), ubuf.tex{1}_size_bias.z).abg);",
+         i, texMapId, fixedUv, ind_scale_shift(indStage.scaleS), ind_scale_shift(indStage.scaleT));
+   }
+ 
+@@ -1678,7 +1720,7 @@ std::string build_shader_source(const ShaderConfig& config, DstAlphaMode dstAlph
+       fragmentFnPre += "\n    t_TexCoord = (t_TexCoord << vec2u(8u)) >> vec2u(8u);";
+ 
+       if (needsTextureSample && hasBaseTexture) {
+-        fragmentFnPre += fmt::format("\n    var ind{0}_uv = vec2f(t_TexCoord) / (ubuf.tex{1}_size_bias.xy * 128.0);",
++        fragmentFnPre += fmt::format("\n    var ind{0}_uv = (vec2f(t_TexCoord) + 0.5) / (ubuf.tex{1}_size_bias.xy * 128.0);",
+                                      i, underlying(stage.texMapId));
+         uvIn = fmt::format("ind{0}_uv", i);
+       }
+@@ -2364,6 +2406,12 @@ wgpu::ShaderModule build_shader(const ShaderConfig& config, const gfx::RenderTar
+   }
+   const auto shaderSource = build_shader_source(config, dstAlphaMode, normalAttachment);
+   const auto hash = xxh3_hash(dstAlphaMode, xxh3_hash(normalAttachment, xxh3_hash(config)));
++  if (const char* dumpDir = std::getenv("WC_DUMP_SHADERS")) {
++    if (FILE* f = std::fopen(fmt::format("{}/gx_{:x}.wgsl", dumpDir, hash).c_str(), "wb")) {
++      std::fwrite(shaderSource.data(), 1, shaderSource.size(), f);
++      std::fclose(f);
++    }
++  }
+   wgpu::ShaderSourceWGSL wgslDescriptor{};
+   wgslDescriptor.code = shaderSource.c_str();
+   const auto label = fmt::format("GX Shader {:x}", hash);
+diff --git a/lib/webgpu/gpu.cpp b/lib/webgpu/gpu.cpp
+index 6f4caab..9fe6994 100644
+--- a/lib/webgpu/gpu.cpp
++++ b/lib/webgpu/gpu.cpp
+@@ -1143,6 +1143,7 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
+       .depthFormat = wgpu::TextureFormat::Depth32Float,
+       .msaaSamples = g_config.msaa,
+       .textureAnisotropy = g_config.maxTextureAnisotropy,
++      .forceTextureAnisotropy = g_config.forceTextureAnisotropy,
+   };
+   create_copy_pipeline();
+   create_resample_pipeline();
+diff --git a/lib/webgpu/gpu.hpp b/lib/webgpu/gpu.hpp
+index f3992d2..945cf45 100644
+--- a/lib/webgpu/gpu.hpp
++++ b/lib/webgpu/gpu.hpp
+@@ -18,6 +18,7 @@ struct GraphicsConfig {
+   wgpu::TextureFormat depthFormat;
+   uint32_t msaaSamples;
+   uint16_t textureAnisotropy;
++  bool forceTextureAnisotropy = false;
+   bool normalBuffer = false;
+ };
+ struct TextureWithSampler {

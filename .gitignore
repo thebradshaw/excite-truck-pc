@@ -10,3 +10,13 @@ Assets/
 *.zip.*
 # Generated from the game's code: rebuilt locally, never committed
 build/
+__pycache__/
+*.pyc
+# Output of the one-step build scripts
+/ExciteTruck/
+/Excitebots/
+/setup/bin/
+/setup/obj/
+/setup/payload.zip
+/ExcitePC/
+/Excitebots/
