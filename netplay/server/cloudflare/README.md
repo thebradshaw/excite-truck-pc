@@ -6,15 +6,17 @@ game and keeps the open games list; it stores nothing. The free Workers plan is 
 ## Automatic deploys (recommended, one-time setup of about 5 minutes)
 
 GitHub uploads the relay to Cloudflare by itself whenever this folder changes on `main`
-(`.github/workflows/deploy-relay.yml`). It needs two secrets:
+(`.github/workflows/deploy-relay.yml`). It needs one secret (two if you have several Cloudflare
+accounts):
 
 1. Make a free Cloudflare account at https://dash.cloudflare.com/sign-up if you don't have one.
 2. **API token:** https://dash.cloudflare.com/profile/api-tokens > *Create Token* > use the
    **Edit Cloudflare Workers** template > *Continue to summary* > *Create Token*. Copy it.
-3. **Account ID:** on https://dash.cloudflare.com open *Workers & Pages*; the Account ID is in the
-   right-hand column. Copy it.
-4. In GitHub: the repository > *Settings* > *Secrets and variables* > *Actions* >
-   *New repository secret*. Add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+3. In GitHub: the repository > *Settings* > *Secrets and variables* > *Actions* >
+   *New repository secret*. Add the token as `EXCITE_TOKEN_ONLINE`.
+4. Only if the token can see more than one Cloudflare account: on https://dash.cloudflare.com
+   open *Workers & Pages*, copy the Account ID from the right-hand column, and add it as the
+   secret `CLOUDFLARE_ACCOUNT_ID`.
 5. First deploy: the repository > *Actions* > *Deploy Network Play relay* > *Run workflow*.
    The log ends with the address, like `https://excite-netplay.<your-name>.workers.dev`.
 

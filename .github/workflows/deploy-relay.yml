@@ -1,7 +1,8 @@
 # Uploads the Network Play relay (netplay/server/cloudflare) to Cloudflare whenever it changes on
-# main, so nobody has to deploy it by hand. One-time setup: add two repository secrets,
-# CLOUDFLARE_API_TOKEN (a token made from the "Edit Cloudflare Workers" template) and
-# CLOUDFLARE_ACCOUNT_ID. See netplay/server/cloudflare/README.md. It can also be run by hand from
+# main, so nobody has to deploy it by hand. One-time setup: the repository secret
+# EXCITE_TOKEN_ONLINE (a Cloudflare token made from the "Edit Cloudflare Workers" template), and
+# CLOUDFLARE_ACCOUNT_ID if the token can see more than one Cloudflare account (optional
+# otherwise). See netplay/server/cloudflare/README.md. It can also be run by hand from
 # the Actions tab ("Deploy Network Play relay" > Run workflow).
 name: Deploy Network Play relay
 
@@ -22,14 +23,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Check the Cloudflare secrets are set
+      - name: Check the Cloudflare token is set
         id: secrets
         env:
-          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TOKEN: ${{ secrets.EXCITE_TOKEN_ONLINE }}
         run: |
-          if [ -z "$TOKEN" ] || [ -z "$ACCOUNT" ]; then
-            echo "::warning::CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID aren't set yet, so the relay wasn't deployed. See netplay/server/cloudflare/README.md."
+          if [ -z "$TOKEN" ]; then
+            echo "::warning::The EXCITE_TOKEN_ONLINE secret isn't set yet, so the relay wasn't deployed. See netplay/server/cloudflare/README.md."
             echo "ready=false" >> "$GITHUB_OUTPUT"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
@@ -40,7 +40,8 @@ jobs:
         if: steps.secrets.outputs.ready == 'true'
         uses: cloudflare/wrangler-action@v3
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          apiToken: ${{ secrets.EXCITE_TOKEN_ONLINE }}
+          # Optional: wrangler finds the account by itself when the token can see only one.
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: netplay/server/cloudflare
           command: deploy
