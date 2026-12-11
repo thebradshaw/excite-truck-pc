@@ -44,4 +44,5 @@ jobs:
           # Optional: wrangler finds the account by itself when the token can see only one.
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: netplay/server/cloudflare
+          wranglerVersion: "4.40.0"
           command: deploy
