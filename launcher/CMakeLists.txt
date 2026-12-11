@@ -80,8 +80,9 @@ target_compile_definitions(ExcitePC PRIVATE
 target_link_libraries(ExcitePC PRIVATE SDL3::SDL3-static)
 
 # Network Play (netplay/): the quick menu checks the room with the server before starting a game.
-# ET_NETPLAY_SERVER is the default cloud server (wss://...); empty asks the player for it.
-set(ET_NETPLAY_SERVER "" CACHE STRING "Default Network Play cloud server address (wss://...)")
+# ET_NETPLAY_SERVER is the default cloud server (the relay in netplay/server/cloudflare, deployed by
+# .github/workflows/deploy-relay.yml); empty asks the player for it.
+set(ET_NETPLAY_SERVER "wss://excite-netplay.bradshawyt.workers.dev" CACHE STRING "Default Network Play cloud server address (wss://...)")
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../netplay" netplay)
 target_link_libraries(ExcitePC PRIVATE excite_netplay)
 target_compile_definitions(ExcitePC PRIVATE ET_NETPLAY_SERVER="${ET_NETPLAY_SERVER}")
