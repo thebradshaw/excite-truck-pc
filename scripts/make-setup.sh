@@ -8,6 +8,8 @@
 # player needs no Git), the address table, the project files and the shader set. No game code or
 # data is included.
 # Needs git, python3, cmake, ninja, mingw-w64 (x86_64-w64-mingw32-g++-posix) and the .NET 8+ SDK.
+# Network Play is still being worked on and is left out of the launcher and both games unless
+# EXCITE_NETWORK_PLAY=1.
 # ET_LAUNCHER_CMAKE_ARGS passes extra CMake arguments to the launcher build (for example
 # -DFETCHCONTENT_SOURCE_DIR_SDL=... for offline builds).
 set -euo pipefail
@@ -17,6 +19,7 @@ STAGE="$OUTDIR/stage"
 WS="$OUTDIR/wiicompiled"
 WIICOMPILED_URL=https://github.com/patchzyy/Wiicompiled.git
 WIICOMPILED_COMMIT="$(grep -o "WiiCompiledCommit = '[0-9a-f]*'" "$REPO/scripts/build-windows.ps1" | cut -d"'" -f2)"
+NETWORK_PLAY="${EXCITE_NETWORK_PLAY:-0}"
 AURORA_COMMIT="$(grep -o "AuroraCommit = '[0-9a-f]*'" "$REPO/scripts/build-windows.ps1" | cut -d"'" -f2)"
 
 # A clean WiiCompiled tree in $1 with this repo's patches applied, for game $2 (truck or bots).
@@ -36,13 +39,18 @@ patch_tree() {
     git -C "$ws" apply --whitespace=nowarn "$REPO/patches/0003-xbox-button-prompts.patch"
     cat "$REPO/tools/sdk_map/et_versions.inc" >> "$ws/runtime/include/guest_abi/guest_versions.inc"
     if [ "$game" = truck ]; then
-        git -C "$ws" apply --whitespace=nowarn "$REPO/patches/0004-network-play.patch"
         git -C "$ws" apply --whitespace=nowarn "$REPO/patches/0005-wii-remote-mode.patch"
-        "$REPO/scripts/netplay-files.sh" "$ws" truck
+        if [ "$NETWORK_PLAY" = 1 ]; then
+            git -C "$ws" apply --whitespace=nowarn "$REPO/netplay/patches/excite-truck.patch"
+            "$REPO/scripts/netplay-files.sh" "$ws" truck
+        fi
     fi
     if [ "$game" = bots ]; then
         for p in "$REPO"/patches/excitebots/*.patch; do git -C "$ws" apply --whitespace=nowarn "$p"; done
-        "$REPO/scripts/netplay-files.sh" "$ws" bots
+        if [ "$NETWORK_PLAY" = 1 ]; then
+            git -C "$ws" apply --whitespace=nowarn "$REPO/netplay/patches/excitebots.patch"
+            "$REPO/scripts/netplay-files.sh" "$ws" bots
+        fi
         for p in "$REPO"/patches/excitebots/aurora/*.patch; do
             [ -f "$p" ] && git -C "$ws/aurora-main" apply --whitespace=nowarn "$p"
         done
@@ -84,7 +92,8 @@ stage_game() {
 echo "==> Building the launcher for Windows"
 # shellcheck disable=SC2086
 cmake -S "$REPO/launcher" -B "$OUTDIR/launcher-win" -G Ninja -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_TOOLCHAIN_FILE="$REPO/launcher/cmake/mingw-w64.cmake" ${ET_LAUNCHER_CMAKE_ARGS:-} >/dev/null
+    -DCMAKE_TOOLCHAIN_FILE="$REPO/launcher/cmake/mingw-w64.cmake" -DEXCITE_NETWORK_PLAY="$([ "$NETWORK_PLAY" = 1 ] && echo ON || echo OFF)" \
+    ${ET_LAUNCHER_CMAKE_ARGS:-} >/dev/null
 cmake --build "$OUTDIR/launcher-win"
 x86_64-w64-mingw32-strip "$OUTDIR/launcher-win/ExcitePC.exe"
 

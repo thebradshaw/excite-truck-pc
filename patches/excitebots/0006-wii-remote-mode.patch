@@ -376,7 +376,7 @@ index b20c4aa..0b458d4 100644
 -    if (::GuestRegion::Current() == ::GuestRegion::Id::ExciteTruck) {
 +    if (WcWiiRemoteMode()) {
 +        // The launcher's Controller setting: the game reads real Wii Remotes as on the Wii.
-+        ImGui::TextDisabled("Wii Remote mode: the game plays with real Wii Remotes, as on the Wii.");
++        ImGui::TextDisabled("Wii Remote mode (beta): the game plays with real Wii Remotes, as on the Wii.");
 +        ImGui::TextDisabled("Pick Xbox Controller in the launcher's Controls page to play with a pad.");
 +        ImGui::Separator();
 +    } else if (::GuestRegion::Current() == ::GuestRegion::Id::ExciteTruck) {

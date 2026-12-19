@@ -20,10 +20,12 @@
 #include "banner.h"
 #include "games.h"
 #include "launcher_config.h"
+#if EXCITE_NETWORK_PLAY
 #include "netplay/browser.h"
 #include "netplay/protocol.h"
 #include "netplay/relay_server.h"
 #include "netplay/session.h"
+#endif
 #include "scene.h"
 #include "setup_job.h"
 #include "vehicles.h"
@@ -981,13 +983,18 @@ bool ControllerChoice() {
     int index = g_settings.wiiRemote ? 1 : 0;
     if (ChoiceRow("Play With",
             "Xbox Controller: the PC layout (RT to drive, A for turbo, the left stick steers) with Xbox button "
-            "pictures. Wii Remote: real Wii Remotes paired with this PC, played exactly as on the Wii, with the "
-            "game's own prompts and motion controls.",
-            {"XBOX CONTROLLER", "WII REMOTE"}, index)) {
+            "pictures. Wii Remote (beta): real Wii Remotes paired with this PC, played exactly as on the Wii, with "
+            "the game's own prompts and motion controls. Still being tested, so expect rough edges.",
+            {"XBOX CONTROLLER", "WII REMOTE (BETA)"}, index)) {
         g_settings.wiiRemote = index == 1;
         cfg::SetWiiRemote(g_settings.wiiRemote);
     }
     if (g_settings.wiiRemote) {
+        ImGui::Indent(S(8));
+        Paragraph("Beta: the original Wii controls are still being tested. Pairing and motion controls may not work "
+                  "on every PC or Bluetooth adapter yet.",
+                  kAmber);
+        ImGui::Unindent(S(8));
         WiiRemoteControls();
         Heading("OPTIONS");
         if (ToggleRow("Vibration", "Rumble in the Wii Remote when you land, crash and boost.", g_settings.rumble)) {
@@ -1670,8 +1677,14 @@ std::string Elapsed(double seconds) {
 
 // --- Vehicles behind the home screen's logos ----------------------------------------------------
 
+#if EXCITE_NETWORK_PLAY
 #include "netplay_menu.inc"
 bool NetplayIsOpen() { return g_net.open; }
+#else
+// Network Play is left out of this build (EXCITE_NETWORK_PLAY off): no button, no menu.
+bool NetplayIsOpen() { return false; }
+void NetplayBack() {}
+#endif
 
 SDL_Texture* g_drawnVehicles[kGameCount] = {};   // until the game is set up (vehicles.cpp)
 
@@ -1932,7 +1945,8 @@ void DrawHome(float W, float H, float margin, float footer, double now) {
     const float logoTop = std::max(areaTop, std::min(H * 0.42f - logoH * 0.5f, areaBottom - groupH));
     // Network Play sits on the line between the games once both are set up, below the logos (level with
     // the lines of text under them), with the line running through its middle.
-    const bool netplay = std::all_of(std::begin(g_installed), std::end(g_installed), [](bool b) { return b; });
+    const bool netplay = EXCITE_NETWORK_PLAY &&
+                         std::all_of(std::begin(g_installed), std::end(g_installed), [](bool b) { return b; });
     const ImVec2 netCentre(std::round(W * 0.5f), std::round(logoTop + logoH + S(46)));
     {
         // A thin line between the two games that fades out at both ends (broken around Network Play).
@@ -1949,7 +1963,9 @@ void DrawHome(float W, float H, float margin, float footer, double now) {
         draw->AddRectFilledMultiColor(ImVec2(x - w, top), ImVec2(x + w, gapTop), clear, clear, solid, solid);
         draw->AddRectFilledMultiColor(ImVec2(x - w, gapBottom), ImVec2(x + w, bottom), solid, solid, clear, clear);
     }
+#if EXCITE_NETWORK_PLAY
     if (netplay) DrawNetplayButton(netCentre);
+#endif
     for (int i = 0; i < kGameCount; ++i) {
         DrawGameColumn(i, margin + colW * (i + 0.5f), colW, logoTop, logoH, now);
     }
@@ -1972,10 +1988,12 @@ void UiInit(SDL_Window* window, SDL_Renderer* renderer) {
     if (const char* screen = SDL_getenv("ET_LAUNCHER_SCREEN")) {
         const std::string name = screen;
         if (name == "truck" || name == "bots") EnterGame(name == "truck" ? GameId::Truck : GameId::Bots);
+#if EXCITE_NETWORK_PLAY
         if (name == "netplay") {   // ET_LAUNCHER_NETSTEP=0..4 picks the screen (list, you, host, code, advanced)
             NetplayOpen();
             if (const char* step = SDL_getenv("ET_LAUNCHER_NETSTEP")) NetGoTo(std::clamp(std::atoi(step), 0, int(kNetScreenCount) - 1));
         }
+#endif
     }
     if (const char* page = SDL_getenv("ET_LAUNCHER_PAGE")) {
         const std::string name = page;
@@ -2103,9 +2121,12 @@ void UiFrame(float seconds) {
 
     const float margin = S(22);
     const float footer = S(26);
+#if EXCITE_NETWORK_PLAY
     if (g_screen == Screen::Home && g_net.open) {
         DrawNetplay(W, H, margin, footer);
-    } else if (g_screen == Screen::Home) {
+    } else
+#endif
+    if (g_screen == Screen::Home) {
         DrawHome(W, H, margin, footer, seconds);
     } else {
         DrawGameScreen(W, H, margin, footer);
@@ -2184,7 +2205,14 @@ void DrawGameScreen(float W, float H, float margin, float footer) {
 
 } // namespace
 
+#if EXCITE_NETWORK_PLAY
 const std::vector<std::pair<std::string, std::string>>& UiNetplayEnv() { return g_net.env; }
+#else
+const std::vector<std::pair<std::string, std::string>>& UiNetplayEnv() {
+    static const std::vector<std::pair<std::string, std::string>> none;
+    return none;
+}
+#endif
 
 UiAction UiTakeAction() {
     const UiAction action = g_action;
