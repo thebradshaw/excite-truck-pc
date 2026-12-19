@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "wii_remote.h"
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlrenderer3.h"
@@ -82,6 +83,7 @@ void BringGameToFront(SDL_Process* process) {
 
 // Starts the game in the background. Returns an empty string, or what went wrong.
 std::string LaunchGame(bool audioLog, bool netplay = false) {
+    wii_remote::TestClose();   // the game needs the Wii Remote to itself
     const GameId id = UiSelectedGame();
     const auto game = GameExecutable(id);
     if (game.empty()) {
@@ -153,6 +155,7 @@ bool ConfirmClose(SDL_Window* window) {
 
 int main(int argc, char** argv) {
     SDL_SetHint(SDL_HINT_APP_NAME, "Excite PC");
+    wii_remote::ConfigureSdlHints();
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_EVENTS)) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Excite PC", SDL_GetError(), nullptr);
         return 1;

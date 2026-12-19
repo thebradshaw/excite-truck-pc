@@ -22,6 +22,7 @@ struct LauncherSettings {
     int volumePercent = 100;
     bool invertAirControl = true;
     bool rumble = true;
+    bool wiiRemote = false;                   // [controller] wii_remotes: play with real Wii Remotes
     bool texturePacks = false;
     std::string musicFolder;                  // empty = the default Music folder
 };
@@ -50,6 +51,9 @@ void SetGraphicsApi(const std::string& api);
 void SetVolumePercent(int percent);
 void SetInvertAirControl(bool on);
 void SetRumble(bool on);
+// Wii Remote mode: the game plays with real Wii Remotes, as on the Wii (its own prompts and motion
+// controls), instead of the Xbox controller layout.
+void SetWiiRemote(bool on);
 void SetTexturePacks(bool on);
 void SetMusicFolder(const std::string& folder);   // empty = back to the default
 

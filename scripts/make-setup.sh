@@ -37,6 +37,7 @@ patch_tree() {
     cat "$REPO/tools/sdk_map/et_versions.inc" >> "$ws/runtime/include/guest_abi/guest_versions.inc"
     if [ "$game" = truck ]; then
         git -C "$ws" apply --whitespace=nowarn "$REPO/patches/0004-network-play.patch"
+        git -C "$ws" apply --whitespace=nowarn "$REPO/patches/0005-wii-remote-mode.patch"
         "$REPO/scripts/netplay-files.sh" "$ws" truck
     fi
     if [ "$game" = bots ]; then
