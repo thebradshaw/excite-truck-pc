@@ -28,13 +28,26 @@ NetPrefs LoadNetPrefs() {
     p.cloudServer = ET_NETPLAY_SERVER;
     std::FILE* f = std::fopen(cfg::PathToUtf8(NetPrefsPath()).c_str(), "rb");
     if (!f) return p;
+    // Settings saved by an older build (no "version=2" line) keep only the name and colour: their
+    // server address and server choice were typed before the cloud server was built in, and would
+    // otherwise send this PC somewhere other than the built-in server.
+    struct Line { std::string k, v; };
+    std::vector<Line> lines;
+    bool current = false;
     char line[1024];
     while (std::fgets(line, sizeof line, f)) {
         std::string s(line);
         while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
         const size_t eq = s.find('=');
         if (eq == std::string::npos) continue;
-        const std::string k = s.substr(0, eq), v = s.substr(eq + 1);
+        lines.push_back({s.substr(0, eq), s.substr(eq + 1)});
+        if (lines.back().k == "version" && std::atoi(lines.back().v.c_str()) >= 2) current = true;
+    }
+    std::fclose(f);
+    for (const Line& l : lines) {
+        const std::string& k = l.k;
+        const std::string& v = l.v;
+        if (!current && k != "name" && k != "color") continue;
         if (k == "name") p.name = v;
         else if (k == "room") p.room = v;
         else if (k == "password") p.password = v;
@@ -49,7 +62,6 @@ NetPrefs LoadNetPrefs() {
         else if (k == "via_friend") p.viaFriend = v == "1";
         else if (k == "private") p.privateGame = v == "1";
     }
-    std::fclose(f);
     return p;
 }
 
@@ -58,7 +70,7 @@ void SaveNetPrefs(const NetPrefs& p) {
     fs::create_directories(LauncherDataDir(), ec);
     std::FILE* f = std::fopen(cfg::PathToUtf8(NetPrefsPath()).c_str(), "wb");
     if (!f) return;
-    std::fprintf(f, "name=%s\nroom=%s\npassword=%s\ncloud_server=%s\nfriend_address=%s\ncolor=%d\ngame=%d\nhost=%d\ncloud=%d\nport=%d\n"
+    std::fprintf(f, "version=2\nname=%s\nroom=%s\npassword=%s\ncloud_server=%s\nfriend_address=%s\ncolor=%d\ngame=%d\nhost=%d\ncloud=%d\nport=%d\n"
                     "host_here=%d\nvia_friend=%d\nprivate=%d\n",
                  p.name.c_str(), p.room.c_str(), p.password.c_str(), p.cloudServer == ET_NETPLAY_SERVER ? "" : p.cloudServer.c_str(),
                  p.friendAddress.c_str(), p.color, p.game, p.host ? 1 : 0, p.useCloud ? 1 : 0, p.port, p.hostHere ? 1 : 0,
