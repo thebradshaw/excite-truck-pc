@@ -1,5 +1,7 @@
 # Excite PC test builds
 
-- `ExcitePC-Setup.zip` (2026-12-11): Network Play's new open games list (press A to join), Host a game, Join with a 4-letter code, name and colour asked once; built in to use the live server at excite-netplay.bradshawyt.workers.dev. Includes the centred Network Play button and the intro hold. After installing, run Set Up Again under each game. Built from `claude/project-thread-r5bh3e` (f9a412e) merged with `claude/project-thread-def45u`.
+- `ExcitePC-Setup.zip` (2026-12-19, setup 0.5.0, launcher 2.1.0): Network Play is taken out of the launcher and both games while it gets more work. The original Wii controls (Wii Remote mode, Controls page > Play With) are in and marked beta. After installing, run Set Up Again under each game so the games are rebuilt without Network Play. Built from `claude/project-thread-nncj8g` (48ab9f2).
+
+Direct download: https://github.com/thebradshaw/excite-truck-pc/raw/test-builds/ExcitePC-Setup.zip
 
 No game code or data is included: each game is built on the player's PC from their own disc.
