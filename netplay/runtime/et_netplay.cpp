@@ -11,10 +11,18 @@
 //   Play race is frozen before its intro until the room is ready (FreezeRace, in the simulation
 //   step 0x8017952C, with the world's pause flag r13-0x2543); as a fallback the green light is
 //   also kept a second ahead of the world clock.
-// - Racers: table r13-0x227C (0x80 bytes each, count r13-0x2288); entry +0x5C -> object whose
-//   +0x26C is the car's scene object + 0x540. Racer 0 is the player.
-// - Car scene object: rotation 3x3 at +0x04, position at +0x28 (a copy of both at +0x4A0),
-//   four wheel positions at +0x2BBC/+0x2C7C/+0x2D3C/+0x2DFC.
+// - Racers: table r13-0x227C (0x80 bytes each, count r13-0x2288); entry +0x5C -> the racer's
+//   simulation object (vtable 0x80333C48 for CPUs), whose +0x26C is the car's scene object + 0x540. Racer 0
+//   is the player. Entry +0x08 = place, +0x74 = progress along the course (what places sort by).
+// - Simulation object: the car as the race sees it (places, map, collisions, CPU driving): three
+//   transforms, each a 3x3 rotation then a position, at +0x3C/+0x60, +0x70/+0x94 and +0xA0/+0xC4,
+//   velocity at +0x118. Updated every world tick, even for cars far away.
+// - Car scene object (what is drawn): rotation 3x3 at +0x04, position at +0x28 (a copy of both at
+//   +0x4A0), four wheel positions at +0x2BBC/+0x2C7C/+0x2D3C/+0x2DFC. Follows the simulation
+//   object, but only while the car is near the camera.
+// - Other players' trucks are puppets: their CPU racers are put where the other PC says after every
+//   world tick (simulation object) and again before drawing (scene object), so the race's places,
+//   map and collisions see the real players, and the local CPU driving never shows.
 // - Race render 0x8000B2AC (called once a frame by the race loop after the simulation step):
 //   reimplemented so that other players' trucks are posed after physics and before drawing.
 // - Stars: score manager *(r13-0x2698); per-car entries at +0x9E4, 0xC0 apart, count at +0xFE4;
@@ -148,8 +156,6 @@ struct EtState {
     bool finishSent = false;
     // States.
     std::array<Ghost, netplay::kRaceSlots> ghosts{};
-    std::array<Pose, netplay::kRaceSlots> lastSent{};
-    std::array<double, netplay::kRaceSlots> lastSentAt{};
     int mySlot = 0;
     // A race picked before the room was joined (a -direct_to_track start) is shared once it is.
     bool announcePending = false;
@@ -167,6 +173,16 @@ uint32_t RacerScene(int racer) {
     if (!IsGuestPointer(link)) return 0;
     const uint32_t scene = link - 0x540;
     return R32(scene) == 0x8033A300u ? scene : 0;   // car scene object vtable
+}
+
+// A racer's simulation object (see the top of the file), or 0.
+uint32_t RacerSim(int racer) {
+    const uint32_t table = R32(kRacerTable);
+    const int count = int(R32(kRacerCount));
+    if (!IsGuestPointer(table) || racer < 0 || racer >= count || count > 8) return 0;
+    const uint32_t obj = R32(table + uint32_t(racer) * 0x80 + 0x5C);
+    if (!IsGuestPointer(obj) || !IsGuestPointer(R32(obj + 0x26C))) return 0;
+    return R32(R32(obj + 0x26C) - 0x540) == 0x8033A300u ? obj : 0;   // it links to a car scene object
 }
 
 // Racer on this PC for a race slot: my slot is racer 0, the other slots fill racers 1..5 in order.
@@ -226,6 +242,25 @@ void WritePose(uint32_t scene, const Pose& target) {
     }
 }
 
+constexpr uint32_t kSimTransforms[3][2] = {{0x3C, 0x60}, {0x70, 0x94}, {0xA0, 0xC4}};
+constexpr uint32_t kSimVelocity = 0x118;
+
+Pose ReadSimPose(uint32_t sim) {
+    Pose p;
+    for (int i = 0; i < 9; ++i) p.m[i] = RF(sim + 0x3C + 4 * i);
+    for (int i = 0; i < 3; ++i) p.p[i] = RF(sim + 0x60 + 4 * i);
+    return p;
+}
+
+// Puts a racer's simulation object at a pose, moving at vel (units per second).
+void WriteSimPose(uint32_t sim, const Pose& target, const float* vel) {
+    for (const auto& t : kSimTransforms) {
+        for (int i = 0; i < 9; ++i) WF(sim + t[0] + 4 * i, target.m[i]);
+        for (int i = 0; i < 3; ++i) WF(sim + t[1] + 4 * i, target.p[i]);
+    }
+    for (int i = 0; i < 3; ++i) WF(sim + kSimVelocity + 4 * i, vel ? vel[i] : 0.0f);
+}
+
 // Name tags: the race camera keeps its axes at 0x804BE0B0 (three rows: screen x, up, forward) and
 // its position at 0x804BE0D4. The race projection's vertical focal length is about 1.6.
 constexpr uint32_t kCameraPos = 0x804BE0D4u;
@@ -255,27 +290,53 @@ void UpdateTag(int slot, const float* pos, bool show) {
     NetplayRuntime::SetNameTag(uint8_t(slot), visible ? x / depth : 0, visible ? y / depth : 0, TagFocal(), visible);
 }
 
-// Pose another player's truck (or a CPU run on the starter's PC) where their PC says it is.
-// Called after the simulation step and before drawing, so physics never sees it.
+// Where another player's truck (or a CPU run on the starter's PC) is now: its last state moved on
+// by its velocity for the time since it arrived (at most a quarter second).
+bool GhostTarget(int slot, double now, Pose& target, float* vel) {
+    const Ghost& gh = g_et.ghosts[slot];
+    if (!gh.has) return false;
+    const float ahead = float(std::clamp(now - gh.receivedAt, 0.0, 0.25));
+    QuatToMatrix(gh.state.rot, target.m);
+    for (int i = 0; i < 3; ++i) {
+        target.p[i] = gh.state.pos[i] + gh.state.vel[i] * ahead;
+        vel[i] = gh.state.vel[i];
+    }
+    return true;
+}
+
+// After every world tick: the puppets' simulation objects go where the other PCs say, so places,
+// the map and collisions use the real players and the local CPU driving is undone. A joiner's
+// own truck starts on its slot's grid spot (on every PC the player is racer 0, on the pole).
+void PoseGhostsForSim() {
+    if (!g_et.inRace || !NetplayRuntime::Active()) return;
+    if (g_et.gridCaptured && g_et.mySlot > 0 && g_et.mySlot < netplay::kRaceSlots && R32(kDeityState) == 1) {
+        if (const uint32_t me = RacerSim(0)) WriteSimPose(me, g_et.grid[g_et.mySlot], nullptr);
+    }
+    const double now = NowSeconds();
+    for (int slot = 0; slot < netplay::kRaceSlots; ++slot) {
+        Pose target;
+        float vel[3];
+        if (!GhostTarget(slot, now, target, vel)) continue;
+        if (const uint32_t sim = RacerSim(RacerForSlot(slot))) WriteSimPose(sim, target, vel);
+    }
+}
+
+// Before drawing: the same poses on the scene objects (the drawn trucks and their wheels), which
+// otherwise follow the simulation only near the camera, and the name tags.
 void ApplyGhosts() {
     if (!g_et.inRace) return;
-    // Everyone starts on their own slot's grid spot: on every PC the player is racer 0, which
-    // sits on the pole, so a joiner moves to the spot of the racer their slot pushed off it.
     if (g_et.gridCaptured && g_et.mySlot > 0 && g_et.mySlot < netplay::kRaceSlots && R32(kDeityState) == 1) {
         if (const uint32_t me = RacerScene(0)) WritePose(me, g_et.grid[g_et.mySlot]);
     }
     const double now = NowSeconds();
     for (int slot = 0; slot < netplay::kRaceSlots; ++slot) {
-        const Ghost& gh = g_et.ghosts[slot];
-        const uint32_t scene = gh.has ? RacerScene(RacerForSlot(slot)) : 0;
+        Pose target;
+        float vel[3];
+        const uint32_t scene = GhostTarget(slot, now, target, vel) ? RacerScene(RacerForSlot(slot)) : 0;
         if (!scene) {
             UpdateTag(slot, nullptr, false);
             continue;
         }
-        const float ahead = float(std::clamp(now - gh.receivedAt, 0.0, 0.25));
-        Pose target;
-        QuatToMatrix(gh.state.rot, target.m);
-        for (int i = 0; i < 3; ++i) target.p[i] = gh.state.pos[i] + gh.state.vel[i] * ahead;
         WritePose(scene, target);
         UpdateTag(slot, target.p, true);
     }
@@ -328,7 +389,6 @@ void ResetRaceState() {
     g_et.scaleFactor = 1;
     g_et.ghosts = {};
     g_et.gridCaptured = false;
-    g_et.lastSentAt = {};
 }
 
 // ---- Bridge -------------------------------------------------------------------------------------
@@ -354,9 +414,9 @@ struct EtBridge final : NetplayRuntime::Bridge {
         if (!g_et.gridCaptured && R32(kDeityState) == 1) {
             bool all = true;
             for (int r = 0; r < netplay::kRaceSlots && all; ++r) {
-                const uint32_t sc = RacerScene(r);
-                all = sc != 0;
-                if (sc) g_et.grid[r] = ReadPose(sc);
+                const uint32_t sim = RacerSim(r);
+                all = sim != 0;
+                if (sim) g_et.grid[r] = ReadSimPose(sim);
             }
             g_et.gridCaptured = all;
         }
@@ -420,18 +480,15 @@ struct EtBridge final : NetplayRuntime::Bridge {
                 bool cpu = s.RunsCpus();
                 for (const auto& m : race.members) cpu &= m.slot != slot;
                 if (!mine && !cpu) continue;
-                const uint32_t scene = RacerScene(RacerForSlot(slot));
-                if (!scene) continue;
-                const Pose p = ReadPose(scene);
+                const uint32_t sim = RacerSim(RacerForSlot(slot));
+                if (!sim) continue;
+                const Pose p = ReadSimPose(sim);
                 netplay::VehicleState st;
                 st.slot = uint8_t(slot);
                 st.time = float(now);
                 std::memcpy(st.pos, p.p, sizeof st.pos);
                 MatrixToQuat(p.m, st.rot);
-                const double dt = now - g_et.lastSentAt[slot];
-                if (g_et.lastSentAt[slot] > 0 && dt > 0.001 && dt < 1.0) {
-                    for (int i = 0; i < 3; ++i) st.vel[i] = float((p.p[i] - g_et.lastSent[slot].p[i]) / dt);
-                }
+                for (int i = 0; i < 3; ++i) st.vel[i] = RF(sim + kSimVelocity + 4 * i);
                 out.push_back(st);
             }
             s.SendStates(out);   // sends at 20 Hz, drops the calls in between
@@ -440,9 +497,11 @@ struct EtBridge final : NetplayRuntime::Bridge {
             if (debug && now - lastLog > 2.0) {
                 lastLog = now;
                 for (int r = 0; r < 6; ++r) {
-                    if (const uint32_t sc = RacerScene(r)) {
-                        const Pose p = ReadPose(sc);
-                        std::fprintf(stderr, "[netplay] racer %d at %.1f %.1f %.1f\n", r, p.p[0], p.p[1], p.p[2]);
+                    if (const uint32_t sim = RacerSim(r)) {
+                        const Pose p = ReadSimPose(sim);
+                        const uint32_t entry = R32(kRacerTable) + uint32_t(r) * 0x80;
+                        std::fprintf(stderr, "[netplay] racer %d at %.1f %.1f %.1f, place %u, progress %u\n", r, p.p[0], p.p[1],
+                                     p.p[2], R32(entry + 0x08), R32(entry + 0x74));
                     }
                 }
                 for (int slot = 0; slot < 6; ++slot) {
@@ -451,10 +510,6 @@ struct EtBridge final : NetplayRuntime::Bridge {
                         std::fprintf(stderr, "[netplay] ghost slot %d -> racer %d at %.1f %.1f %.1f\n", slot, RacerForSlot(slot), st.pos[0], st.pos[1], st.pos[2]);
                     }
                 }
-            }
-            for (const auto& st : out) {
-                g_et.lastSent[st.slot] = ReadPose(RacerScene(RacerForSlot(st.slot)));
-                g_et.lastSentAt[st.slot] = now;
             }
             for (int slot = 0; slot < netplay::kRaceSlots; ++slot) {
                 Ghost& gh = g_et.ghosts[slot];
@@ -542,6 +597,31 @@ bool FreezeRace() {
     return false;
 }
 
+// Testing: WC_NET_DUMPCAR=<racer> appends that racer's car (scene object, 0x3000 bytes, and the
+// racer object, 0x800 bytes, the racer table and every car's position) to /tmp/etcar.bin after every world tick, with the world clock.
+void DumpCar() {
+    static const char* e = std::getenv("WC_NET_DUMPCAR");
+    if (!e || !g_et.inRace) return;
+    const int racer = std::atoi(e);
+    const uint32_t scene = RacerScene(racer);
+    if (!scene) return;
+    const uint32_t obj = R32(R32(kRacerTable) + uint32_t(racer) * 0x80 + 0x5C);
+    static FILE* f = std::fopen("/tmp/etcar.bin", "wb");
+    if (!f) return;
+    const float t = RF(kWorldTime);
+    std::fwrite(&t, 4, 1, f);
+    std::fwrite(&scene, 4, 1, f);
+    std::fwrite(&obj, 4, 1, f);
+    for (uint32_t i = 0; i < 0x3000; i += 4) { const uint32_t v = R32(scene + i); std::fwrite(&v, 4, 1, f); }
+    for (uint32_t i = 0; i < 0x800; i += 4) { const uint32_t v = R32(obj + i); std::fwrite(&v, 4, 1, f); }
+    for (uint32_t i = 0; i < 6 * 0x80; i += 4) { const uint32_t v = R32(R32(kRacerTable) + i); std::fwrite(&v, 4, 1, f); }
+    for (int r = 0; r < 6; ++r) {
+        const uint32_t sc = RacerScene(r);
+        for (uint32_t i = 0x28; i < 0x34; i += 4) { const uint32_t v = sc ? R32(sc + i) : 0; std::fwrite(&v, 4, 1, f); }
+    }
+    std::fflush(f);
+}
+
 // The race's simulation step (0x8017952C): asks the frame timer 0x801787B4(0x80430850) how many
 // fixed ticks are due and runs the world tick 0x80177F40 that many times. While FreezeRace() says
 // so, the ticks run with the world's pause flag (r13-0x2543, the one the pause menu uses) set:
@@ -560,6 +640,8 @@ extern "C" void ET_RaceSimStep_8017952c(CpuContext* ctx)
     for (int32_t i = 0; i < ticks; ++i) {
         if (freeze) Memory::Write8(kWorldPaused, 1);
         Call(ctx, 0x80177F40u);
+        PoseGhostsForSim();
+        DumpCar();
     }
     if (freeze) {
         g_et.pausedByUs = true;
