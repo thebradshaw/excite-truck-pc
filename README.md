@@ -9,7 +9,7 @@
 </p>
 <p align="center"><a href="https://github.com/thebradshaw/excite-truck-pc/tree/test-builds"><img alt="Latest build" src="https://img.shields.io/badge/latest%20build-setup%200.5.0-e8562a?style=flat-square"></a></p>
 
-<p align="center"><img alt="Excite Truck in widescreen, a Tree Run in Canada" src="docs/screenshots/excite-truck-tree-run.png" width="820"></p>
+<p align="center"><img alt="Excite Truck in widescreen in Scotland, at 60 fps" src="docs/screenshots/excite-truck-scotland.jpg" width="820"></p>
 
 **To play:** download, unzip and run `ExciteSetup.exe`. It installs the **Excite PC** launcher, which shows both games side by side. Click a game's logo, choose your disc image, and the launcher builds that game on your PC with a progress bar. Then click the logo again to play. You only need the discs for the games you want to play.
 
@@ -22,6 +22,8 @@
 
 A fan project, not affiliated with or endorsed by Nintendo or Monster Games. Excite Truck and Excitebots are trademarks of their owners.
 
+The Windows download above is always the newest build; earlier ones are in the [test-builds branch's history](https://github.com/thebradshaw/excite-truck-pc/commits/test-builds). Linux has no ready-made download yet: build it from source (see [Building](#building)), which is new and less tested.
+
 Windows may warn that the setup is unrecognised (it isn't signed): click More info, then Run anyway. The first build of each game takes a while (mostly compiling, about 20 to 60 minutes); after that the game starts straight away.
 
 | | |
@@ -29,12 +31,14 @@ Windows may warn that the setup is unrecognised (it isn't signed): click More in
 | ![The Excite PC launcher: Excite Truck and Excitebots, side by side](docs/screenshots/launcher.png) | ![The launcher's settings page for Excite Truck](docs/screenshots/launcher-settings.png) |
 | The launcher: pick a game | Each game's settings, controls, music and achievements |
 
-![Excite Truck in widescreen, with Xbox button prompts](docs/screenshots/excite-truck-race.png)
+![Excitebots: Trick Racing in widescreen, in the lead on the last lap](docs/screenshots/excitebots-ladybug-lead.jpg)
 
 | | |
 |---|---|
-| ![Excitebots: Trick Racing on PC](docs/screenshots/excitebots-race.png) | ![Excite Truck's title screen with an Xbox A button](docs/screenshots/excite-truck-title.png) |
-| Excitebots: Trick Racing | Excite Truck, with Xbox prompts |
+| ![Excitebots in the desert](docs/screenshots/excitebots-desert.jpg) | ![Excite Truck in the air, collecting stars](docs/screenshots/excite-truck-air.jpg) |
+| Excitebots: Trick Racing | Excite Truck |
+| ![Excite Truck, a boost after a crash](docs/screenshots/excite-truck-boost.jpg) | ![Excitebots on turbo](docs/screenshots/excitebots-ladybug-turbo.jpg) |
+| Excite Truck, crash boost | Excitebots, turbo |
 
 <p align="center"><a href="https://buymeacoffee.com/chrisbradshaw"><img alt="Buy me a coffee" src="docs/coffee.svg" width="400"></a></p>
 
