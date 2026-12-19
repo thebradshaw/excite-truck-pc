@@ -9,7 +9,7 @@
 </p>
 <p align="center"><a href="https://github.com/thebradshaw/excite-truck-pc/tree/test-builds"><img alt="Latest build" src="https://img.shields.io/badge/latest%20build-setup%200.5.0-e8562a?style=flat-square"></a></p>
 
-<p align="center"><img alt="Excite Truck in widescreen in Scotland, at 60 fps" src="docs/screenshots/excite-truck-scotland.jpg" width="820"></p>
+<p align="center"><img alt="Excitebots: Trick Racing in widescreen, flying through the desert at 60 fps" src="docs/screenshots/excitebots-desert.jpg" width="820"></p>
 
 **To play:** download, unzip and run `ExciteSetup.exe`. It installs the **Excite PC** launcher, which shows both games side by side. Click a game's logo, choose your disc image, and the launcher builds that game on your PC with a progress bar. Then click the logo again to play. You only need the discs for the games you want to play.
 
@@ -35,8 +35,8 @@ Windows may warn that the setup is unrecognised (it isn't signed): click More in
 
 | | |
 |---|---|
-| ![Excitebots in the desert](docs/screenshots/excitebots-desert.jpg) | ![Excite Truck in the air, collecting stars](docs/screenshots/excite-truck-air.jpg) |
-| Excitebots: Trick Racing | Excite Truck |
+| ![Excite Truck in Scotland](docs/screenshots/excite-truck-scotland.jpg) | ![Excite Truck in the air, collecting stars](docs/screenshots/excite-truck-air.jpg) |
+| Excite Truck, Scotland | Excite Truck, in the air |
 | ![Excite Truck, a boost after a crash](docs/screenshots/excite-truck-boost.jpg) | ![Excitebots on turbo](docs/screenshots/excitebots-ladybug-turbo.jpg) |
 | Excite Truck, crash boost | Excitebots, turbo |
 
