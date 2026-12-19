@@ -159,6 +159,7 @@ LauncherSettings Load() {
     s.volumePercent = int(std::clamp(GetNumber("audio", "volume", 1.0), 0.0, 1.0) * 100.0 + 0.5);
     s.invertAirControl = GetBool("controller", "invert_air_control", true);
     s.rumble = GetBool("controller", "rumble", true);
+    s.wiiRemote = GetBool("controller", "wii_remotes", false);
     s.texturePacks = GetBool("video", "texture_replacements", false);
     s.musicFolder = GetString("launcher", "music_folder", "");
     return s;
@@ -177,6 +178,7 @@ void SetGraphicsApi(const std::string& api) { Write("video", "graphics_api", Str
 void SetVolumePercent(int percent) { Write("audio", "volume", Num(std::clamp(percent, 0, 100) / 100.0)); }
 void SetInvertAirControl(bool on) { Write("controller", "invert_air_control", Bool(on)); }
 void SetRumble(bool on) { Write("controller", "rumble", Bool(on)); }
+void SetWiiRemote(bool on) { Write("controller", "wii_remotes", Bool(on)); }
 void SetTexturePacks(bool on) { Write("video", "texture_replacements", Bool(on)); }
 void SetMusicFolder(const std::string& folder) { Write("launcher", "music_folder", Str(folder)); }
 

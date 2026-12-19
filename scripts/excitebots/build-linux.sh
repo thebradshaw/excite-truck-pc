@@ -94,9 +94,15 @@ echo "$DOL_SHA256  $DATA/sys/main.dol" | sha256sum -c --quiet ||
 
 # --- WiiCompiled, patched for Excite Truck and then Excitebots ----------------------------
 WS="$WORK/wiicompiled"
-PATCH_STAMP="$( (cat "$REPO"/patches/*.patch "$REPO"/patches/excitebots/*.patch "$REPO"/patches/excitebots/aurora/*.patch "$REPO/tools/sdk_map/et_versions.inc" \
-    "$REPO/tools/sdk_map/eb_versions.inc" "$REPO"/projects/excitebots/* \
-    "$REPO"/netplay/CMakeLists.txt "$REPO"/netplay/include/netplay/* "$REPO"/netplay/src/* "$REPO"/netplay/runtime/*) | sha256sum | cut -c1-16)"
+# Network Play is left out unless EXCITE_NETWORK_PLAY=1 (it is still being worked on).
+NETWORK_PLAY="${EXCITE_NETWORK_PLAY:-0}"
+PATCH_STAMP="$( (echo "network_play=$NETWORK_PLAY"
+    cat "$REPO"/patches/*.patch "$REPO"/patches/excitebots/*.patch "$REPO"/patches/excitebots/aurora/*.patch "$REPO/tools/sdk_map/et_versions.inc" \
+    "$REPO/tools/sdk_map/eb_versions.inc" "$REPO"/projects/excitebots/*
+    if [ "$NETWORK_PLAY" = 1 ]; then
+        cat "$REPO"/netplay/patches/excitebots.patch "$REPO"/netplay/CMakeLists.txt "$REPO"/netplay/include/netplay/* \
+            "$REPO"/netplay/src/* "$REPO"/netplay/runtime/*
+    fi) | sha256sum | cut -c1-16)"
 if [ "$(cat "$WS/.eb-patched" 2>/dev/null)" != "$PATCH_STAMP" ]; then
     step "Fetching WiiCompiled (the recompiler and runtime this port is built on)" 12
     if [ ! -d "$WS/.git" ]; then
@@ -116,7 +122,10 @@ if [ "$(cat "$WS/.eb-patched" 2>/dev/null)" != "$PATCH_STAMP" ]; then
     git -C "$WS" apply --whitespace=nowarn "$REPO/patches/0003-xbox-button-prompts.patch"
     for p in "$REPO"/patches/excitebots/*.patch; do git -C "$WS" apply --whitespace=nowarn "$p"; done
     for p in "$REPO"/patches/excitebots/aurora/*.patch; do git -C "$WS/aurora-main" apply --whitespace=nowarn "$p"; done
-    "$REPO/scripts/netplay-files.sh" "$WS" bots
+    if [ "$NETWORK_PLAY" = 1 ]; then
+        git -C "$WS" apply --whitespace=nowarn "$REPO/netplay/patches/excitebots.patch"
+        "$REPO/scripts/netplay-files.sh" "$WS" bots
+    fi
     cat "$REPO/tools/sdk_map/et_versions.inc" "$REPO/tools/sdk_map/eb_versions.inc" \
         >> "$WS/runtime/include/guest_abi/guest_versions.inc"
     mkdir -p "$WS/projects/excitebots"

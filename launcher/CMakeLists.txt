@@ -9,7 +9,7 @@
 cmake_minimum_required(VERSION 3.25)
 project(ExcitePC LANGUAGES C CXX)
 
-set(ET_LAUNCHER_VERSION "2.0.0")
+set(ET_LAUNCHER_VERSION "2.1.0")
 include(FetchContent)
 
 # --- SDL3, imgui and toml11 -------------------------------------------------------------------
@@ -59,6 +59,9 @@ add_executable(ExcitePC
     src/setup_job.cpp
     src/scene.cpp
     src/ui.cpp
+    src/wii_remote.cpp
+    src/wiimote/wiimote_platform_windows.cpp
+    src/wiimote/wiimote_platform_unix.cpp
     "${ET_LAUNCHER_FONTS_CPP}"
     "${imgui_SOURCE_DIR}/imgui.cpp"
     "${imgui_SOURCE_DIR}/imgui_draw.cpp"
@@ -68,6 +71,7 @@ add_executable(ExcitePC
     "${imgui_SOURCE_DIR}/backends/imgui_impl_sdlrenderer3.cpp")
 target_include_directories(ExcitePC PRIVATE
     src
+    src/wiimote
     "${imgui_SOURCE_DIR}"
     "${imgui_SOURCE_DIR}/backends")
 target_include_directories(ExcitePC SYSTEM PRIVATE "${ET_TOML11_DIR}")
@@ -82,15 +86,25 @@ target_link_libraries(ExcitePC PRIVATE SDL3::SDL3-static)
 # Network Play (netplay/): the quick menu checks the room with the server before starting a game.
 # ET_NETPLAY_SERVER is the default cloud server (the relay in netplay/server/cloudflare, deployed by
 # .github/workflows/deploy-relay.yml); empty asks the player for it.
-set(ET_NETPLAY_SERVER "wss://excite-netplay.bradshawyt.workers.dev" CACHE STRING "Default Network Play cloud server address (wss://...)")
-add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../netplay" netplay)
-target_link_libraries(ExcitePC PRIVATE excite_netplay)
-target_compile_definitions(ExcitePC PRIVATE ET_NETPLAY_SERVER="${ET_NETPLAY_SERVER}")
+# Off by default while Network Play is still being worked on: the launcher then has no Network Play
+# button or menu and doesn't link the room library.
+option(EXCITE_NETWORK_PLAY "Build in Network Play (online co-op)" OFF)
+if(EXCITE_NETWORK_PLAY)
+    set(ET_NETPLAY_SERVER "wss://excite-netplay.bradshawyt.workers.dev" CACHE STRING "Default Network Play cloud server address (wss://...)")
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../netplay" netplay)
+    target_link_libraries(ExcitePC PRIVATE excite_netplay)
+    target_compile_definitions(ExcitePC PRIVATE EXCITE_NETWORK_PLAY=1 ET_NETPLAY_SERVER="${ET_NETPLAY_SERVER}")
+else()
+    target_compile_definitions(ExcitePC PRIVATE EXCITE_NETWORK_PLAY=0)
+endif()
 
 if(WIN32)
     set_target_properties(ExcitePC PROPERTIES WIN32_EXECUTABLE TRUE)
-    target_link_libraries(ExcitePC PRIVATE shell32 ole32)
+    # bthprops: Bluetooth pairing for Wii Remotes (wiimote/wiimote_platform_windows.cpp).
+    target_link_libraries(ExcitePC PRIVATE shell32 ole32 bthprops)
     if(MINGW)
+        set_source_files_properties(src/wiimote/wiimote_platform_windows.cpp PROPERTIES
+            COMPILE_OPTIONS "-include;${CMAKE_CURRENT_SOURCE_DIR}/src/wiimote/bluetooth_mingw.h")
         # One file to ship: no libstdc++/libgcc/winpthread DLLs next to it.
         target_link_options(ExcitePC PRIVATE -static -static-libgcc -static-libstdc++)
     endif()

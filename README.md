@@ -1,159 +1,151 @@
-# Excite Truck PC
+<h1 align="center">Excite PC</h1>
 
-A native PC remaster of **Excite Truck** (Wii, 2006), built with static recompilation.
-The game's PowerPC code is translated to C++ ahead of time and compiled into a normal PC program,
-with no emulator in the loop.
+<p align="center">Native PC ports of the Wii racers Excite Truck (2006) and Excitebots: Trick Racing (2009), recompiled from the original discs, with HD, widescreen, 60 fps, longer draw distance, Xbox controls, achievements and more.<br>Made by Vibe Slop Studios.</p>
 
-Goals: 120 fps, HD and widescreen, longer draw distance, RetroAchievements, Xbox controller
-layout (R/R2 drive, X brake, A turbo, left stick for steering and air control), and later
-online two-player.
+<p align="center">
+  <a href="https://github.com/thebradshaw/excite-truck-pc/raw/test-builds/ExcitePC-Setup.zip"><img alt="Download for Windows" src="https://img.shields.io/badge/Download-Windows%20(x64)-e8562a?style=for-the-badge&logo=windows&logoColor=white" height="44"></a>
+  &nbsp;
+  <a href="#building"><img alt="Build for Linux (experimental)" src="https://img.shields.io/badge/Build-Linux%20(experimental)-555555?style=for-the-badge&logo=linux&logoColor=white" height="44"></a>
+</p>
+<p align="center"><a href="https://github.com/thebradshaw/excite-truck-pc/tree/test-builds"><img alt="Latest build" src="https://img.shields.io/badge/latest%20build-setup%200.5.0-e8562a?style=flat-square"></a></p>
 
-> No game code, assets or disc images are in this repository. You need your own dump of the
-> US disc (`REXE01`, revision 0). The translation runs on your machine against that dump.
+<p align="center"><img alt="Excite Truck in widescreen in Scotland, at 60 fps" src="docs/screenshots/excite-truck-scotland.jpg" width="820"></p>
+
+**To play:** download, unzip and run `ExciteSetup.exe`. It installs the **Excite PC** launcher, which shows both games side by side. Click a game's logo, choose your disc image, and the launcher builds that game on your PC with a progress bar. Then click the logo again to play. You only need the discs for the games you want to play.
+
+**You need your own discs.** No game code, graphics, sound or music is in this repository or its downloads. Each game is translated to C++ and compiled on your own PC from your own copy of the US disc (`.wbfs`, `.iso`, `.rvz`, or a `.zip` holding one):
+
+| Game | Disc ID | `main.dol` SHA-256 |
+|---|---|---|
+| Excite Truck (USA) | `REXE01`, revision 0 | `573b5dcf48ebe0e2fba11c5bbcd88cb149696924fea7ed0f98c78986671e76b6` |
+| Excitebots: Trick Racing (USA) | `RX3E01` | `14ed09f70c8f9fcd5c027bb9e423ba2deade3c15bbd7d4376b2f63fe99c80c1e` |
+
+A fan project, not affiliated with or endorsed by Nintendo or Monster Games. Excite Truck and Excitebots are trademarks of their owners.
+
+The Windows download above is always the newest build; earlier ones are in the [test-builds branch's history](https://github.com/thebradshaw/excite-truck-pc/commits/test-builds). Linux has no ready-made download yet: build it from source (see [Building](#building)), which is new and less tested.
+
+Windows may warn that the setup is unrecognised (it isn't signed): click More info, then Run anyway. The first build of each game takes a while (mostly compiling, about 20 to 60 minutes); after that the game starts straight away.
+
+| | |
+|---|---|
+| ![The Excite PC launcher: Excite Truck and Excitebots, side by side](docs/screenshots/launcher.png) | ![The launcher's settings page for Excite Truck](docs/screenshots/launcher-settings.png) |
+| The launcher: pick a game | Each game's settings, controls, music and achievements |
+
+![Excitebots: Trick Racing in widescreen, in the lead on the last lap](docs/screenshots/excitebots-ladybug-lead.jpg)
+
+| | |
+|---|---|
+| ![Excitebots in the desert](docs/screenshots/excitebots-desert.jpg) | ![Excite Truck in the air, collecting stars](docs/screenshots/excite-truck-air.jpg) |
+| Excitebots: Trick Racing | Excite Truck |
+| ![Excite Truck, a boost after a crash](docs/screenshots/excite-truck-boost.jpg) | ![Excitebots on turbo](docs/screenshots/excitebots-ladybug-turbo.jpg) |
+| Excite Truck, crash boost | Excitebots, turbo |
+
+<p align="center"><a href="https://buymeacoffee.com/chrisbradshaw"><img alt="Buy me a coffee" src="docs/coffee.svg" width="400"></a></p>
+
+## Features
+
+- **Native, not emulated.** Each game's PowerPC code is translated to C++ ahead of time with [WiiCompiled](https://github.com/patchzyy/Wiicompiled) and built into a normal PC program.
+- **HD and widescreen** at your monitor's resolution (borderless full screen by default), plus resolution, aspect ratio and window mode settings.
+- **60 fps**, including Excitebots, which raced at 30 on the Wii. 120 and 180 fps frame interpolation are there too, marked experimental (they need a fast PC and a fast screen).
+- **No shader stutter.** Every shader is compiled on the start-up screen, so races don't hitch.
+- **Longer draw distance** (Excite Truck: 1.5x, 2x or 3x), anti-aliasing and sharper textures.
+- **Xbox controller layout** with Xbox button pictures on screen: RT drive, X brake, A turbo, left stick to steer and tilt in the air.
+- **Original Wii controls (beta):** play with real Wii Remotes paired over Bluetooth, with the games' own prompts and motion controls. Still being tested.
+- **Your own music** in Excite Truck: drop MP3s in a folder and they play in races, as the SD card did on the Wii.
+- **Achievements** kept on your PC (18 in Excite Truck, 23 in Excitebots), with pop-ups and a list in the launcher.
+- **Texture packs** in Dolphin's format.
+- **One launcher for both games** that sets each game up from your disc, keeps settings and saves, and works with a mouse, the keyboard or a controller.
 
 ## Status
 
-Step 1 of 4 (taking the game apart) is done. See [docs/step1-findings.md](docs/step1-findings.md).
-Step 2 (running on PC) is under way: menus, the attract demo, the tutorial and full Excite races
-play, with the trucks in their proper colours. Every shader is compiled on the startup screen, so
-races don't stutter. See
-[docs/porting-notes.md](docs/porting-notes.md).
+Both games are playable on Windows 10 and 11: menus, races, stunts, saves and achievements. Linux builds from source and is less tested.
+
+Network Play (online co-op) is not in this build: it needs more work and is left out for now. Its code stays in `netplay/` and can be built in for testing (see [Building](#building)).
 
 ## Controls
 
-Xbox-style gamepad, in a race: RT or RB drive, X, LT or LB brake, A turbo, left stick steers and tilts the
-truck in the air. Air control is inverted by default (push up to dip the nose); turn that off with
-"Invert air control" in the F10 settings bar under Controllers. A also presses the "2" button, so
-it answers the "press 2" boost after a crash, even while R is held. Y (and Select/View in a race) is the Wii A button.
+Xbox-style controller, in a race:
 
-In menus and the pause menu: A selects, B goes back, and the left stick or D-pad moves.
+| Action | Button |
+|---|---|
+| Drive | RT or RB |
+| Brake | X, LT or LB |
+| Turbo | A |
+| Steer, and tilt in the air | Left stick |
+| Reset after a crash | A |
+| Pause | Start (Menu) |
 
-The on-screen prompts show Xbox buttons instead of the Wii Remote's: the menus' "1 Back / 2 OK"
-read B and A, "Press 2 to Start" reads A, + is Menu, - is View, and the replay controls match.
-To get the Wii Remote prompts back, untick "Xbox button prompts" in F10 under Controllers (or set
-`xbox_prompts = false` under `[excite_truck]` in `UserData/Config.toml`). The tutorial's photos of a
-Wii Remote are not replaced yet.
+In menus: A selects, B goes back, and the left stick or D-pad moves. Air control is inverted by default (push up to dip the nose); turn that off in the launcher's Controls page or the F10 bar.
 
-New profiles skip the tutorial that the game normally forces; it is still in the main menu.
+Excitebots extras: bars use A only (mash A on swinging bars, a timed A on yellow bars), and running legs are the left stick pushed from side to side. The on-screen hints show these.
 
-The game opens borderless full screen at your monitor's resolution (1080p on a 1080p screen).
-Alt+Enter switches to a window; F10 has the display and resolution settings.
+### Original Wii controls (beta)
 
-## Graphics options (F10, Graphics)
+In the launcher, open a game's **Controls** page and set **Play With** to **Wii Remote (beta)**. The page walks you through pairing (select **Pair a Wii Remote**, then press the red SYNC button by the batteries) and has a button test. The game then plays as it did on the Wii: its own prompts, tilt steering, shakes, rumble and the remote's speaker. This mode is still being tested, so pairing and motion controls may not work on every PC or Bluetooth adapter yet. Xbox Controller stays the default.
 
-- **Frame interpolation**: 120 or 180 FPS. The game still runs at 60; an in-between frame is drawn
-  from the last two. Turn VSync on and use a 120 Hz (or faster) screen. Config key:
-  `[video] frame_interpolation_fps` (0, 120, 180).
-- **Draw distance**: Original, 1.5x, 2x or 3x. Pushes the race fog and the far clip out so you see
-  further. Config key: `[excite_truck] draw_distance` (1.0 to 4.0).
-- **Sharper textures at angles**: 16x anisotropic filtering, on by default. Config key:
-  `[video] anisotropic_filtering` (true/false). Applies after a restart.
-- **Anti-aliasing (MSAA)**: Off, 2x, 4x, 8x. Off by default since it costs GPU time. Config key:
-  `[video] msaa` (1, 2, 4, 8). Applies after a restart.
+## Playing
 
-## Launcher
+- **Excite PC** (the desktop shortcut) opens on the game list. A game that isn't set up yet asks for its disc image (click its logo, or drop the file on its half of the window), then builds with a progress bar. One game builds at a time; stopping and starting again picks up where it stopped.
+- A game that is set up opens its own menu: **Start Game**, **Achievements**, **Controls**, **Settings**, **Music** (Excite Truck), **Mods** and **All Games**. A help box explains whatever is under the cursor. **Set Up Again** rebuilds a game after an update and keeps its settings and saves.
+- Settings are saved in each game's `UserData/Config.toml`, so the F10 bar in the game shows the same values.
+- Games are installed to `%LOCALAPPDATA%\Programs\ExciteTruck` and `%LOCALAPPDATA%\Programs\Excitebots`; the launcher is in `%LOCALAPPDATA%\Programs\ExcitePC`.
 
-**Excite PC** (`ExcitePC.exe`, the "Excite PC" shortcut) opens first. Its first screen lists
-both games' logos, Excite Truck on the left and Excitebots on the right. The logo is the button:
+| Key | Function |
+|---|---|
+| F10 | Settings bar in the game: graphics, controllers, achievements |
+| Alt+Enter | Window or full screen |
 
-- A game that isn't set up yet: click its logo to choose its disc image (or drop it on that side
-  of the window), then click it again (or **Set Up**) to build it on this PC with a progress bar.
-  The launcher runs the game's build script (`scripts/build-windows.ps1`, or `build-linux.sh`) and reads its `==>` steps, `##progress` lines
-  and ninja's `[n/m]` counts. One game builds at a time; a second one waits its turn. Stopping and
-  starting again picks up where it stopped.
-- A game that is set up opens its own menu when you click its logo. **Set Up Again** under it
-  rebuilds it after an update, keeping settings and saves.
+**Your own music (Excite Truck):** drop MP3s into `ExciteTruck/UserData/Music`, or choose another folder on the launcher's Music page. Subfolders are fine, up to 100 songs. In the game, set Options > Race Music to All Random.
 
-Each game's menu has the same layout as the
-[1080° Snowboarding launcher](https://github.com/thebradshaw/1080-Snowboarding-decomp): the
-main menu at the bottom left, a help box that explains whatever is under the cursor, and the
-current page on the right. The logos are read from your own disc files (`files/opening.bnr`, the
-Wii channel banner) once a game is set up; no game art is in this repo.
+**Achievements** are kept in each game's `UserData/achievements/` (no account needed).
 
-![The launcher: main menu and help on the left, settings on the right](docs/screenshots/launcher.png)
+## Building
 
-- **Start Game** starts the game and closes the launcher (or steps aside while another game is
-  still being set up).
-- **Settings**: window mode, resolution, aspect ratio, graphics API (Windows), anti-aliasing,
-  sharper textures, frame rate (60, or 120 and 180, which are experimental: they need a fast PC),
-  VSync, the FPS counter, draw distance (Excite Truck) and volume.
-- **Controls**: the Xbox layout, air control (flight style or direct) and vibration.
-- **Music**: where your MP3s go, the songs found there, buttons to open the folder or pick another
-  one, and you can drop MP3s on the window to copy them in.
-- **Mods**: Dolphin-format texture packs on or off, and their folder.
-- **All Games**: back to the game list.
-- **Achievements**: every achievement with its points, a progress bar, and the date you unlocked
-  each one (see [Achievements](#achievements)).
+You need your own disc images (see above). The scripts check the disc, fetch the pinned WiiCompiled sources, apply this repo's patches (`patches/`), translate the game's code to C++, compile it and put the game in its own folder. Nothing from the disc ends up in this repo.
 
-Everything is saved straight to that game's `Config.toml` (`<game folder>/UserData`), so the F10
-bar in the game shows the same values. Mouse, keyboard (arrows, Enter, Esc) and controllers
-(D-pad or left stick, A, B) all work. The launcher's code is in `launcher/`. It needs none of the
-games' code, so it is built on its own: `scripts/make-setup.sh` cross-compiles it for Windows,
-`scripts/build-launcher.sh` builds it on Linux.
-
-## Achievements
-
-The game has 18 achievements of its own, kept on your PC only (no account needed). An unlock
-pops up at the bottom of the screen, and F10 > Achievements lists them all. They are saved in
-`UserData/achievements/`: `definitions.json` (the list), `unlocks.json` (what you earned and when)
-and `progress.json` (running totals for races, wins, stars and crashes).
-
-## Your own music
-
-Drop MP3s into `ExciteTruck/UserData/Music` (the build scripts create it), or choose another
-folder on the launcher's Music page. Subfolders are fine, up to 100 songs. In the game, set
-Options > Race Music to All Random and your songs play during races, as with an SD card on the Wii.
-
-## Layout
-
-| Path | What it is |
-| --- | --- |
-| `third_party/wiicompiled` | The [WiiCompiled](https://github.com/patchzyy/Wiicompiled) recompiler and runtime (GPLv3), pinned |
-| `projects/excite-truck/recomp.yml` | Translator manifest for the US disc |
-| `projects/excite-truck/MAP.txt` | Function start addresses that seed the translator |
-| `tools/` | Small Python helpers for reading the game's `main.dol` |
-| `scripts/translate.sh` | Runs the translation |
-| `launcher/` | The launcher (SDL3 + Dear ImGui, Barlow fonts under the SIL Open Font License) |
-
-## Building and playing
-
-You need your own copy of the US disc (REXE01) as a .wbfs, .iso or .rvz image (a .zip holding
-one works on Windows). The scripts check the disc, fetch the pinned WiiCompiled sources, apply this
-repo's patches, translate the game's code to C++, compile it and put the game in `ExciteTruck/`.
-The first build takes a while (mostly compiling); nothing from the disc ends up in this repo.
-
-**Windows 10/11, easiest:** run `ExciteSetup.exe`. It needs nothing installed: it puts the Excite
-PC launcher in `%LOCALAPPDATA%\Programs\ExcitePC`, adds "Excite PC" to the desktop and Start menu,
-and opens it. Add your disc image there and press Set Up; the game is built into
-`%LOCALAPPDATA%\Programs\ExciteTruck` (an existing install there is picked up as it is). Windows may
-warn that the exe is unrecognised (it isn't signed): click More info, then Run anyway.
-`scripts/make-setup.sh` builds the exe.
-
-**Windows 10/11, from a checkout** (needs [Git for Windows](https://git-scm.com/download/win), for example
-`winget install Git.Git`; the compiler, CMake, Ninja, .NET and libraries are downloaded with
-pinned checksums):
+**Windows, from a checkout** (needs [Git for Windows](https://git-scm.com/download/win); the compiler, CMake, Ninja, .NET and libraries are downloaded with pinned checksums):
 
 ```powershell
 git clone https://github.com/thebradshaw/excite-truck-pc.git
 cd excite-truck-pc
 powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 "D:\Games\Excite Truck (USA).wbfs"
+powershell -ExecutionPolicy Bypass -File scripts\excitebots\build-windows.ps1 "D:\Games\Excitebots (USA).wbfs"
 ```
 
-Then run `ExciteTruck\ExciteTruck.exe`. Build files go to `C:\ETBuild` (about 20 GB, safe to
-delete afterwards; `-Work` picks another folder).
-
-**Linux** (Debian/Ubuntu: `sudo apt install git cmake ninja-build clang python3 curl dotnet-sdk-8.0`):
+**Linux, experimental** (Debian/Ubuntu: `sudo apt install git cmake ninja-build clang python3 curl dotnet-sdk-8.0`):
 
 ```sh
-scripts/build-launcher.sh     # the launcher, in ExcitePC/; it can run the next line for you
+scripts/build-launcher.sh     # the launcher, in ExcitePC/; it can run the game builds for you
 scripts/build-linux.sh "/path/to/Excite Truck (USA).wbfs"
+scripts/excitebots/build-linux.sh "/path/to/Excitebots (USA).wbfs"
 ./ExcitePC/ExcitePC
 ```
 
-The game folder is portable: settings, saves and caches live in `ExciteTruck/UserData`, and your
-songs go in `ExciteTruck/UserData/Music`. Running the script again after `git pull` rebuilds only
-what changed.
+**The Windows setup** (`ExciteSetup.exe`) is built on Linux with `scripts/make-setup.sh` (needs mingw-w64 and the .NET SDK).
+
+**Network Play** (not finished) is left out unless asked for: `EXCITE_NETWORK_PLAY=1` for the Linux scripts and `make-setup.sh`, `-NetworkPlay` for the Windows scripts, and `-DEXCITE_NETWORK_PLAY=ON` for the launcher.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `launcher/` | The Excite PC launcher (SDL3 + Dear ImGui, Barlow fonts under the SIL Open Font License) |
+| `patches/` | Changes to WiiCompiled's runtime for Excite Truck (`0001` to `0005`) and Excitebots (`excitebots/`) |
+| `projects/` | Translator manifests and function maps for each disc |
+| `scripts/` | Build scripts for each game, the launcher and the Windows setup |
+| `setup/` | The Windows setup program |
+| `assets/` | Shader lists and the Xbox button prompt packs (drawn for this project) |
+| `tools/` | Python helpers for reading each game's `main.dol` and building its address map |
+| `netplay/` | Network Play (online co-op), not in the current build |
+| `docs/` | Porting notes ([Excite Truck](docs/porting-notes.md), [Excitebots](docs/excitebots-notes.md)) |
+| `third_party/wiicompiled` | The [WiiCompiled](https://github.com/patchzyy/Wiicompiled) recompiler and runtime (GPLv3), pinned |
 
 ## License
 
-GPLv3, matching WiiCompiled.
+Excite PC's own code, tools and notes are free software under the [GNU General Public License, version 3](LICENSE), matching WiiCompiled.
+
+Not covered by the GPL:
+
+- **The games themselves.** Excite Truck and Excitebots: Trick Racing, their code, graphics, music, sound, text and names belong to their owners. None of them are in this repository or its downloads, and nothing here grants any rights to them. You need your own discs. The launcher reads the game logos from your own disc once a game is set up.
+- **Screenshots of the games** in `docs/screenshots/`, included only to identify the games. They stay the property of their owners.
+- **Bundled third-party code**, which keeps its own licence: WiiCompiled (GPLv3), SDL3 (zlib), Dear ImGui (MIT), toml11 (MIT) and the Barlow fonts (SIL Open Font License).
