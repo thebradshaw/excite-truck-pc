@@ -53,6 +53,8 @@ enum class Game : uint8_t {
     Cancel = 14,      // u32 raceId                                   (starter left before the start)
 };
 
+constexpr int kMaxParts = 4;
+
 struct VehicleState {
     uint8_t slot = 0;
     float time = 0;            // sender's race clock, seconds
@@ -61,6 +63,11 @@ struct VehicleState {
     float vel[3] = {};
     uint32_t flags = 0;        // game specific (airborne, boosting, crashed...)
     uint32_t extra = 0;        // game specific
+    // Moving parts (Excite Truck's wheels, an Excitebot's limbs), in the vehicle's own frame:
+    // position x, y, z, then a rotation quaternion x, y, z, w. Lets the others draw the
+    // suspension, legs and arms as they are, rather than as their CPU copy has them.
+    uint8_t parts = 0;
+    float part[kMaxParts][7] = {};
 };
 
 struct RaceMember {

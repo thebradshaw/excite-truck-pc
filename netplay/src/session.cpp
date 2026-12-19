@@ -1,6 +1,7 @@
 #include "netplay/session.h"
 
 #include <algorithm>
+#include <cstring>
 
 namespace netplay {
 
@@ -17,6 +18,9 @@ void WriteState(Writer& w, const VehicleState& s) {
     for (float v : s.rot) w.f32(v);
     for (float v : s.vel) w.f32(v);
     w.u32(s.flags).u32(s.extra);
+    const int parts = std::min<int>(s.parts, kMaxParts);
+    w.u8(uint8_t(parts));
+    for (int i = 0; i < parts; ++i) for (float v : s.part[i]) w.f32(v);
 }
 
 VehicleState ReadState(Reader& r) {
@@ -28,6 +32,13 @@ VehicleState ReadState(Reader& r) {
     for (float& v : s.vel) v = r.f32();
     s.flags = r.u32();
     s.extra = r.u32();
+    const int parts = r.u8();
+    for (int i = 0; i < parts && r.ok; ++i) {
+        float v[7];
+        for (float& x : v) x = r.f32();
+        if (i < kMaxParts) std::memcpy(s.part[i], v, sizeof v);
+    }
+    s.parts = uint8_t(std::min(parts, kMaxParts));
     return s;
 }
 

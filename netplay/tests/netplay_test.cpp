@@ -178,9 +178,12 @@ int main(int argc, char** argv) {
     VehicleState bs;
     bs.slot = 1;
     bs.pos[2] = 42;
+    bs.parts = 2;
+    bs.part[1][6] = 0.5f;
     b.SendStates({bs});
     CHECK(Pump({&a, &b, &c}, [&] { return a.Remote(1).has_value() && b.Remote(4).has_value() && b.Remote(0).has_value(); }));
     CHECK(a.Remote(1) && a.Remote(1)->pos[2] == 42);
+    CHECK(a.Remote(1) && a.Remote(1)->parts == 2 && a.Remote(1)->part[1][6] == 0.5f);
     CHECK(b.Remote(4) && b.Remote(4)->pos[0] == 40);
     CHECK(!a.Remote(4).has_value());
 

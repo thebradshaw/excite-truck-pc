@@ -261,6 +261,30 @@ void WriteSimPose(uint32_t sim, const Pose& target, const float* vel) {
     for (int i = 0; i < 3; ++i) WF(sim + kSimVelocity + 4 * i, vel ? vel[i] : 0.0f);
 }
 
+// The four wheels, in the truck's frame (for the others to draw the suspension as it is).
+void ReadWheels(uint32_t scene, netplay::VehicleState& st) {
+    const Pose b = ReadPose(scene);
+    st.parts = 4;
+    for (int k = 0; k < 4; ++k) {
+        float d[3];
+        for (int i = 0; i < 3; ++i) d[i] = RF(scene + kWheelOffsets[k] + 4 * i) - b.p[i];
+        for (int i = 0; i < 3; ++i) st.part[k][i] = b.m[0 + i] * d[0] + b.m[3 + i] * d[1] + b.m[6 + i] * d[2];
+        st.part[k][3] = st.part[k][4] = st.part[k][5] = 0;
+        st.part[k][6] = 1;
+    }
+}
+
+// Puts the wheels where the sender has them, around a truck already at pose t.
+void WriteWheels(uint32_t scene, const Pose& t, const netplay::VehicleState& st) {
+    if (st.parts < 4) return;
+    for (int k = 0; k < 4; ++k) {
+        const float* r = st.part[k];
+        for (int i = 0; i < 3; ++i) {
+            WF(scene + kWheelOffsets[k] + 4 * i, t.m[3 * i] * r[0] + t.m[3 * i + 1] * r[1] + t.m[3 * i + 2] * r[2] + t.p[i]);
+        }
+    }
+}
+
 // Name tags: the race camera keeps its axes at 0x804BE0B0 (three rows: screen x, up, forward) and
 // its position at 0x804BE0D4. The race projection's vertical focal length is about 1.6.
 constexpr uint32_t kCameraPos = 0x804BE0D4u;
@@ -338,6 +362,7 @@ void ApplyGhosts() {
             continue;
         }
         WritePose(scene, target);
+        WriteWheels(scene, target, g_et.ghosts[slot].state);
         UpdateTag(slot, target.p, true);
     }
 }
@@ -489,6 +514,7 @@ struct EtBridge final : NetplayRuntime::Bridge {
                 std::memcpy(st.pos, p.p, sizeof st.pos);
                 MatrixToQuat(p.m, st.rot);
                 for (int i = 0; i < 3; ++i) st.vel[i] = RF(sim + kSimVelocity + 4 * i);
+                if (const uint32_t scene = RacerScene(RacerForSlot(slot))) ReadWheels(scene, st);
                 out.push_back(st);
             }
             s.SendStates(out);   // sends at 20 Hz, drops the calls in between
