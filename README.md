@@ -3,11 +3,11 @@
 <p align="center">Native PC ports of the Wii racers Excite Truck (2006) and Excitebots: Trick Racing (2009), recompiled from the original discs, with HD, widescreen, 60 fps, longer draw distance, Xbox controls, achievements and more.<br>Made by Vibe Slop Studios.</p>
 
 <p align="center">
-  <a href="https://github.com/thebradshaw/excite-truck-pc/raw/test-builds/ExcitePC-Setup.zip"><img alt="Download for Windows" src="https://img.shields.io/badge/Download-Windows%20(x64)-e8562a?style=for-the-badge&logo=windows&logoColor=white" height="44"></a>
+  <a href="https://github.com/thebradshaw/excite-truck-pc/releases/latest/download/ExcitePC-Setup.zip"><img alt="Download for Windows" src="https://img.shields.io/badge/Download-Windows%20(x64)-e8562a?style=for-the-badge&logo=windows&logoColor=white" height="44"></a>
   &nbsp;
   <a href="#building"><img alt="Build for Linux (experimental)" src="https://img.shields.io/badge/Build-Linux%20(experimental)-555555?style=for-the-badge&logo=linux&logoColor=white" height="44"></a>
 </p>
-<p align="center"><a href="https://github.com/thebradshaw/excite-truck-pc/tree/test-builds"><img alt="Latest build" src="https://img.shields.io/badge/latest%20build-setup%200.5.0-e8562a?style=flat-square"></a></p>
+<p align="center"><a href="https://github.com/thebradshaw/excite-truck-pc/releases/latest"><img alt="Latest release" src="https://img.shields.io/badge/latest%20release-1.0-e8562a?style=flat-square"></a></p>
 
 <p align="center"><img alt="Excitebots: Trick Racing in widescreen, flying through the desert at 60 fps" src="docs/screenshots/excitebots-desert.jpg" width="820"></p>
 
@@ -22,7 +22,7 @@
 
 A fan project, not affiliated with or endorsed by Nintendo or Monster Games. Excite Truck and Excitebots are trademarks of their owners.
 
-The Windows download above is always the newest build; earlier ones are in the [test-builds branch's history](https://github.com/thebradshaw/excite-truck-pc/commits/test-builds). Linux has no ready-made download yet: build it from source (see [Building](#building)), which is new and less tested.
+The Windows download above is always the newest release (currently 1.0); all releases are on the [Releases page](https://github.com/thebradshaw/excite-truck-pc/releases). Linux has no ready-made download yet: build it from source (see [Building](#building)), which is new and less tested.
 
 Windows may warn that the setup is unrecognised (it isn't signed): click More info, then Run anyway. The first build of each game takes a while (mostly compiling, about 20 to 60 minutes); after that the game starts straight away.
 
