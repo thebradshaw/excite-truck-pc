@@ -7,7 +7,7 @@
   &nbsp;
   <a href="#building"><img alt="Build for Linux (experimental)" src="https://img.shields.io/badge/Build-Linux%20(experimental)-555555?style=for-the-badge&logo=linux&logoColor=white" height="44"></a>
 </p>
-<p align="center"><a href="https://github.com/thebradshaw/excite-truck-pc/tree/test-builds"><img alt="Latest build" src="https://img.shields.io/badge/latest%20build-setup%200.5.0-e8562a?style=flat-square"></a></p>
+<p align="center"><a href="https://github.com/thebradshaw/excite-truck-pc/tree/test-builds"><img alt="Latest build" src="https://img.shields.io/badge/latest%20build-setup%201.0.0-e8562a?style=flat-square"></a></p>
 
 <p align="center"><img alt="Excitebots: Trick Racing in widescreen, flying through the desert at 60 fps" src="docs/screenshots/excitebots-desert.jpg" width="820"></p>
 
