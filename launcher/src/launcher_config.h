@@ -48,6 +48,9 @@ void SetAnisotropic(bool on);
 void SetDrawDistance(float multiplier);
 void SetShowFps(bool on);
 void SetGraphicsApi(const std::string& api);
+// If the game is set to Vulkan and its last run crashed while starting it, sets Graphics API back to
+// Auto and returns true. Each crash counts once, so Vulkan can still be picked again. Windows only.
+bool LeaveVulkanAfterCrash();
 void SetVolumePercent(int percent);
 void SetInvertAirControl(bool on);
 void SetRumble(bool on);

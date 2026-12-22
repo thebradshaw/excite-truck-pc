@@ -9,7 +9,7 @@
 cmake_minimum_required(VERSION 3.25)
 project(ExcitePC LANGUAGES C CXX)
 
-set(ET_LAUNCHER_VERSION "2.1.0")
+set(ET_LAUNCHER_VERSION "2.1.1")
 include(FetchContent)
 
 # --- SDL3, imgui and toml11 -------------------------------------------------------------------
@@ -58,6 +58,7 @@ add_executable(ExcitePC
     src/launcher_config.cpp
     src/setup_job.cpp
     src/scene.cpp
+    src/startup_check.cpp
     src/ui.cpp
     src/wii_remote.cpp
     src/wiimote/wiimote_platform_windows.cpp

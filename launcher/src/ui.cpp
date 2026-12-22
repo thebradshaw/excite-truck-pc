@@ -90,6 +90,7 @@ std::string g_helpTitle = "Ready";
 std::string g_helpText = "Pick Start Game to race. Every change here is saved straight away.";
 bool g_helpError = false;
 ImGuiID g_helpItem = 0;
+bool g_keepHelp = false;   // leave the help box alone when the cursor lands on its first item
 
 // Controller and keyboard focus. Every focusable thing registers itself while it is drawn, with
 // its region (menu or page), row and column; moves are worked out from last frame's list.
@@ -155,7 +156,8 @@ bool NavItemDone(bool clicked, const char* title, const char* help, bool selecte
     if (g_focus == id) {
         if (g_helpItem != id) {
             g_helpItem = id;
-            SetHelp(title, help);
+            if (!g_keepHelp) SetHelp(title, help);
+            g_keepHelp = false;
         }
         if (g_scrollToFocus) {
             ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
@@ -1499,6 +1501,16 @@ void LoadLogos() {
     }
 }
 
+// After a crash while starting Vulkan, puts the selected game back on Auto and says so.
+bool CheckVulkanCrash() {
+    if (!cfg::LeaveVulkanAfterCrash()) return false;
+    g_settings.graphicsApi = "auto";
+    SetHelp("Switched to Auto graphics",
+            "The game crashed while starting with Vulkan, so Graphics API is back on Auto. Pick Start Game to try "
+            "again. You can still choose Vulkan in Settings.");
+    return true;
+}
+
 void EnterGame(GameId id) {
     g_game = id;
     cfg::SelectGame(id);
@@ -1512,9 +1524,12 @@ void EnterGame(GameId id) {
     ScanMusic(true);
     ScanAchievements(true);
     SetHelp(Game(id).title, "Pick Start Game to play. Every change here is saved straight away.");
+    g_keepHelp = CheckVulkanCrash();
+    g_helpItem = 0;
 }
 
 void GoHome() {
+    g_keepHelp = false;
     g_screen = Screen::Home;
     g_focus = 0;
     RefreshInstalled();
@@ -2279,6 +2294,7 @@ void UiRefresh() {
     if (g_screen == Screen::Game) {
         ScanMusic(true);
         ScanAchievements(true);
+        if (CheckVulkanCrash()) g_helpItem = g_focus;
     }
 }
 

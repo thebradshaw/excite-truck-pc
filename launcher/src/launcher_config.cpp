@@ -1,4 +1,5 @@
 #include "launcher_config.h"
+#include "startup_check.h"
 
 #include <algorithm>
 #include <cctype>
@@ -175,6 +176,18 @@ void SetAnisotropic(bool on) { Write("video", "anisotropic_filtering", Bool(on))
 void SetDrawDistance(float multiplier) { Write("excite_truck", "draw_distance", Num(multiplier)); }
 void SetShowFps(bool on) { Write("video", "show_fps", Bool(on)); }
 void SetGraphicsApi(const std::string& api) { Write("video", "graphics_api", Str(api)); }
+bool LeaveVulkanAfterCrash() {
+#ifdef _WIN32
+    if (GetString("video", "graphics_api", "auto") != "vulkan") return false;
+    const std::string run = FindVulkanStartupCrash(UserDataDirectory() / "Logs");
+    if (run.empty() || run == GetString("launcher", "vulkan_crash_handled", "")) return false;
+    Write("launcher", "vulkan_crash_handled", Str(run));
+    SetGraphicsApi("auto");
+    return true;
+#else
+    return false;   // Vulkan is the only choice here
+#endif
+}
 void SetVolumePercent(int percent) { Write("audio", "volume", Num(std::clamp(percent, 0, 100) / 100.0)); }
 void SetInvertAirControl(bool on) { Write("controller", "invert_air_control", Bool(on)); }
 void SetRumble(bool on) { Write("controller", "rumble", Bool(on)); }
