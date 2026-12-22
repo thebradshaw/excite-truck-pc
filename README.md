@@ -1,6 +1,6 @@
 # Excite PC test builds
 
-- `ExcitePC-Setup.zip` (2026-12-19, setup 0.5.0, launcher 2.1.0): Network Play is taken out of the launcher and both games while it gets more work. The original Wii controls (Wii Remote mode, Controls page > Play With) are in and marked beta. After installing, run Set Up Again under each game so the games are rebuilt without Network Play. Built from `claude/project-thread-nncj8g` (48ab9f2), the same code as main after PR #8 (c915bca).
+- `ExcitePC-Setup.zip` (2026-12-22, Excite PC 1.0, setup 1.0.0, launcher 2.1.0): the public release build, without Network Play. Wii Remote mode (Controls page > Play With) is in beta. After installing over an older build, run Set Up Again under each game. Built from main (95de7af) with the setup version set to 1.0.0.
 
 Direct download: https://github.com/thebradshaw/excite-truck-pc/raw/test-builds/ExcitePC-Setup.zip
 
