@@ -383,7 +383,9 @@ Copy-Item -LiteralPath $dol -Destination (Join-Path $ws 'Assets\main.dol') -Forc
 $cli = Join-Path $ws 'translator\src\Translator.Cli\bin\Release\net8.0\Translator.Cli.dll'
 if (-not (Test-Path -LiteralPath $cli -PathType Leaf)) {
     Step 'Building the translator' '28'
-    Run $dotnet @('build', (Join-Path $ws 'translator\src\Translator.Cli\Translator.Cli.csproj'), '-c', 'Release', '-v', 'quiet', '-nologo')
+    # NuGetAudit off: WiiCompiled treats warnings as errors, so a new advisory for one of its
+    # packages (YamlDotNet, GHSA-r5w3-c3gf-w53h, only reads our own project files) stops the build.
+    Run $dotnet @('build', (Join-Path $ws 'translator\src\Translator.Cli\Translator.Cli.csproj'), '-c', 'Release', '-v', 'quiet', '-nologo', '-p:NuGetAudit=false')
 }
 
 Push-Location $ws

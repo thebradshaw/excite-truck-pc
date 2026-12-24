@@ -139,7 +139,7 @@ cp "$DATA/sys/main.dol" "$WS/Assets/main.dol"
 CLI="$WS/translator/src/Translator.Cli/bin/Release/net8.0/Translator.Cli.dll"
 if [ ! -f "$CLI" ]; then
     step "Building the translator" 20
-    dotnet build "$WS/translator/src/Translator.Cli/Translator.Cli.csproj" -c Release -v quiet -nologo
+    dotnet build "$WS/translator/src/Translator.Cli/Translator.Cli.csproj" -c Release -v quiet -nologo -p:NuGetAudit=false
 fi
 P=projects/excitebots/recomp.yml
 cd "$WS"

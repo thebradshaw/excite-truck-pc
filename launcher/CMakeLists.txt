@@ -9,7 +9,7 @@
 cmake_minimum_required(VERSION 3.25)
 project(ExcitePC LANGUAGES C CXX)
 
-set(ET_LAUNCHER_VERSION "2.1.1")
+set(ET_LAUNCHER_VERSION "2.1.2")
 include(FetchContent)
 
 # --- SDL3, imgui and toml11 -------------------------------------------------------------------

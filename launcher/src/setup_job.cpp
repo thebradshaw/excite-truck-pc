@@ -12,7 +12,11 @@
 #include <system_error>
 #include <thread>
 
-#ifndef _WIN32
+#ifdef _WIN32
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
 #include <signal.h>
 #endif
 
@@ -28,6 +32,7 @@ struct Job {
     float rangeFrom = -1.0f, rangeTo = -1.0f;   // ##progress P Q
     int steps = 0;                               // seen without any ##progress line
     bool sawProgress = false;
+    bool reachedEnd = false;                     // "##progress 100": the script got to its last step
     std::string lastError;
 };
 
@@ -42,6 +47,15 @@ bool g_finishedFlag = false;
 
 double Now() { return SDL_GetTicks() / 1000.0; }
 
+#ifdef _WIN32
+// Wine and Proton export wine_get_version from ntdll. Their powershell.exe is a stub that prints
+// nothing and exits 0, so the setup scripts can't run there.
+bool RunningUnderWine() {
+    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    return ntdll && GetProcAddress(ntdll, "wine_get_version") != nullptr;
+}
+#endif
+
 void HandleLine(Job& job, const std::string& line, std::ofstream& log) {
     log << line << '\n';
     static const std::regex ninja(R"(^\[(\d+)/(\d+)\])");
@@ -51,6 +65,7 @@ void HandleLine(Job& job, const std::string& line, std::ofstream& log) {
         const int n = std::sscanf(line.c_str() + 10, "%f %f", &a, &b);
         if (n >= 1) {
             job.sawProgress = true;
+            if (a >= 100.0f) job.reachedEnd = true;
             job.status.progress = std::max(job.status.progress, std::clamp(a / 100.0f, 0.0f, 1.0f));
             job.rangeFrom = n == 2 ? a / 100.0f : -1.0f;
             job.rangeTo = n == 2 ? b / 100.0f : -1.0f;
@@ -111,14 +126,21 @@ void ReadOutput(SDL_Process* process, int index, fs::path logPath) {
     if (g_cancel) {
         job.status.state = SetupState::Cancelled;
         job.status.step = "Stopped.";
-    } else if (exitCode == 0) {
+    } else if (exitCode == 0 && job.reachedEnd) {
         job.status.state = SetupState::Done;
         job.status.progress = 1.0f;
         job.status.step = "Ready to play.";
     } else {
         job.status.state = SetupState::Failed;
-        job.status.step = job.lastError.empty() ? "The build stopped (exit code " + std::to_string(exitCode) + ")."
-                                                : job.lastError;
+        // A script that exits 0 without reaching its last step still failed: Windows PowerShell
+        // has been seen to drop the exit code, and Wine's powershell.exe is a stub that runs nothing.
+        if (!job.lastError.empty()) {
+            job.status.step = job.lastError;
+        } else if (exitCode == 0) {
+            job.status.step = "The setup stopped before it finished. See the setup log.";
+        } else {
+            job.status.step = "The build stopped (exit code " + std::to_string(exitCode) + ").";
+        }
     }
     log << "--- finished, exit code " << exitCode << '\n';
     g_readerDone = true;
@@ -153,6 +175,14 @@ bool StartJob(int index) {
         job.status.step = "This launcher has no setup for " + std::string(Game(id).title) + " yet.";
         return false;
     }
+#ifdef _WIN32
+    if (RunningUnderWine()) {
+        job.status.state = SetupState::Failed;
+        job.status.step = "Setup can't run under Wine or Proton. Set the game up on Windows (or with the Linux "
+                          "build script), then copy the game folder here.";
+        return false;
+    }
+#endif
     const std::string scriptText = cfg::PathToUtf8(script);
     const std::string discText = cfg::PathToUtf8(job.status.disc);
     const std::string outText = cfg::PathToUtf8(InstallDir(id));
@@ -191,6 +221,7 @@ bool StartJob(int index) {
     job.rangeFrom = job.rangeTo = -1.0f;
     job.steps = 0;
     job.sawProgress = false;
+    job.reachedEnd = false;
     job.lastError.clear();
     g_running = index;
     g_process = process;
