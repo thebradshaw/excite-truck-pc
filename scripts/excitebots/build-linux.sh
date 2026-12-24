@@ -13,7 +13,7 @@
 #
 # Environment (all optional):
 #   OUT=dir          where to put the game (default: <repo>/Excitebots)
-#   WORK=dir         scratch space, ~15 GB (default: <repo>/build/work-excitebots)
+#   WORK=dir         scratch space, ~3 GB (default: <repo>/build/work-excitebots)
 #   JOBS=n           parallel compile jobs (default: all cores)
 #   ET_CMAKE_ARGS    extra CMake arguments, e.g. FETCHCONTENT_SOURCE_DIR_* for offline builds
 set -euo pipefail

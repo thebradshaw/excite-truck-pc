@@ -126,6 +126,13 @@ double g_lastScan = -100.0;
 std::string g_musicNotice;
 std::mutex g_pickMutex;
 std::string g_pickedFolder;
+
+// Disk space setup needs, measured on a full build (2026-12): disc files, the translated and
+// compiled code, the compiler and .NET, plus the disc image unpacked for a while.
+std::string SpaceNote(const GameDef& game) {
+    return game.id == GameId::Bots ? "about 5.5 GB of free space while it runs (about 3.5 GB stays used after)"
+                                   : "about 4.5 GB of free space while it runs (about 3 GB stays used after)";
+}
 bool g_folderPicked = false;
 std::string g_musicFolderForGame;
 
@@ -1764,12 +1771,12 @@ void DrawGameColumn(int slot, float cx, float colW, float top, float logoH, doub
         help = std::string("The ") + game.title + " port is still being made. A later version of this launcher sets "
                "it up the same way.";
     } else if (haveDisc) {
-        help = std::string("Builds ") + game.title + " on this PC from your disc. It takes 30 to 90 minutes and needs "
-               "about 20 GB of free space while it runs; you can use the PC meanwhile.";
+        help = std::string("Builds ") + game.title + " on this PC from your disc. It takes 30 to 90 minutes and needs " +
+               SpaceNote(game) + "; you can use the PC meanwhile.";
     } else {
         help = std::string("Pick your ") + game.title + " (USA) disc image: .wbfs, .iso, .rvz, or a .zip holding one "
-               "(you can also drop it on this side of the window). Setup needs about 20 GB free and 30 to 90 minutes; "
-               "nothing of Nintendo's is downloaded.";
+               "(you can also drop it on this side of the window). Setup takes 30 to 90 minutes and needs " +
+               SpaceNote(game) + "; nothing of Nintendo's is downloaded.";
     }
     NavRow();
     ImGui::SetCursorScreenPos(boxMin);
@@ -1881,7 +1888,7 @@ void DrawGameColumn(int slot, float cx, float colW, float top, float logoH, doub
         if (haveDisc) {
             links.push_back({failed ? "Try Again" : "Set Up",
                              std::string("Builds ") + game.title + " on this PC from your disc. It takes 30 to 90 minutes "
-                             "and needs about 20 GB of free space while it runs; you can use the PC meanwhile."});
+                             "and needs " + SpaceNote(game) + "; you can use the PC meanwhile."});
         }
         links.push_back({g_disc[slot].empty() ? "Choose Disc Image..." : "Change Disc...",
                          std::string("Pick your ") + game.title + " (USA) disc image: .wbfs, .iso, .rvz, or a .zip "

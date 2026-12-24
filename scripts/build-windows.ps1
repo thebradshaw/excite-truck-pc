@@ -16,7 +16,7 @@ Music folder.
 From a repository checkout this needs Git for Windows (winget install Git.Git). Players don't run
 this by hand: the Excite PC launcher (installed by ExciteSetup.exe) runs it with a payload folder
 beside it, shows its "##progress" lines as a progress bar, and needs nothing installed. Everything else (compiler, CMake, Ninja, .NET,
-nodtool, libraries) is downloaded into the work folder with pinned checksums. About 20 GB of
+nodtool, libraries) is downloaded into the work folder with pinned checksums. About 4.5 GB of
 free space during the build; the finished game is much smaller.
 #>
 [CmdletBinding()]

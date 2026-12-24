@@ -16,7 +16,7 @@ From a repository checkout this needs Git for Windows (winget install Git.Git). 
 this by hand: the Excite PC launcher runs it from setup\bots\ with a payload folder beside it,
 shows its "##progress" lines as a progress bar, and needs nothing installed. Everything else
 (compiler, CMake, Ninja, .NET, nodtool, libraries) is downloaded into the work folder with pinned
-checksums. About 20 GB of free space during the build; the finished game is much smaller.
+checksums. About 5.5 GB of free space during the build; the finished game is much smaller.
 #>
 [CmdletBinding()]
 param(
