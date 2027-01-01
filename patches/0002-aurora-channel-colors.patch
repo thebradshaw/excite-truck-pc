@@ -286,10 +286,34 @@ index e2e481e..5e4ccb3 100644
    wgslDescriptor.code = shaderSource.c_str();
    const auto label = fmt::format("GX Shader {:x}", hash);
 diff --git a/lib/webgpu/gpu.cpp b/lib/webgpu/gpu.cpp
-index 6f4caab..9fe6994 100644
+index 6f4caab..40edb36 100644
 --- a/lib/webgpu/gpu.cpp
 +++ b/lib/webgpu/gpu.cpp
-@@ -1143,6 +1143,7 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
+@@ -205,6 +205,23 @@ wgpu::TextureFormat best_surface_format() {
+   if (g_surfaceCapabilities.formatCount == 0) {
+     return wgpu::TextureFormat::Undefined;
+   }
++  const auto supports = [](wgpu::TextureFormat wanted) {
++    for (size_t i = 0; i < g_surfaceCapabilities.formatCount; ++i) {
++      if (g_surfaceCapabilities.formats[i] == wanted) {
++        return true;
++      }
++    }
++    return false;
++  };
++  // Prefer BGRA8Unorm even when the driver lists RGBA8Unorm first: it is the swapchain format
++  // every desktop backend is built and tested around (Dawn's Vulkan swapchain notes it only
++  // supports BGRA8Unorm, plus RGBA8Unorm on Android). Newer AMD Windows Vulkan drivers list
++  // RGBA8Unorm first, and the game aborted during renderer setup on one of them.
++  for (const auto wanted : {wgpu::TextureFormat::BGRA8Unorm, wgpu::TextureFormat::RGBA8Unorm}) {
++    if (supports(wanted)) {
++      return wanted;
++    }
++  }
+   for (size_t i = 0; i < g_surfaceCapabilities.formatCount; ++i) {
+     const auto format = to_linear(g_surfaceCapabilities.formats[i]);
+     if (format == wgpu::TextureFormat::RGBA8Unorm || format == wgpu::TextureFormat::BGRA8Unorm) {
+@@ -1143,6 +1160,7 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
        .depthFormat = wgpu::TextureFormat::Depth32Float,
        .msaaSamples = g_config.msaa,
        .textureAnisotropy = g_config.maxTextureAnisotropy,
