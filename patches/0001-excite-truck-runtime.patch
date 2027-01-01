@@ -9225,7 +9225,7 @@ index cd236a9..f5a91c1 100644
  }
  PPC_NATIVE_OVERRIDE_VOID(801BA9A4, VIFlush_HLE_801ba9a4, (CpuContext* ctx), (ctx));
 diff --git a/runtime/src/main.cpp b/runtime/src/main.cpp
-index 6d0dd6b..59571d5 100644
+index 6d0dd6b..a5dc6d2 100644
 --- a/runtime/src/main.cpp
 +++ b/runtime/src/main.cpp
 @@ -68,6 +68,8 @@
@@ -9254,7 +9254,35 @@ index 6d0dd6b..59571d5 100644
          throw std::runtime_error(oss.str());
      }
      return entry;
-@@ -1366,7 +1372,8 @@ int RuntimeMain(int argc, char** argv) {
+@@ -1232,6 +1238,18 @@ void AbortSignalHandler(int signum) {
+     // emitted here too. It is idempotent, so a later AtExitHandler is a no-op.
+     GuestFlat::LogFaultSummary();
+ 
++    // Record where abort() came from (game, Aurora, Dawn or a graphics driver DLL) before the
++    // popup blocks: a renderer abort during startup otherwise leaves no clue in the logs.
++    std::string hostTrace;
++    try {
++        hostTrace = FormatHostStackTrace(0);
++    } catch (...) {
++    }
++    if (!hostTrace.empty()) {
++        std::cerr << hostTrace;
++        std::cerr.flush();
++    }
++
+     ShowRuntimeFatalPopup("a fatal internal error occurred",
+                           "The process called abort while running the game or Aurora renderer.\n\n"
+                           "This usually means an unimplemented function, failed renderer assertion, "
+@@ -1244,7 +1262,7 @@ void AbortSignalHandler(int signum) {
+         std::_Exit(EXIT_FAILURE);
+     }
+ 
+-    WriteFatalLogImpl("sigabrt");
++    WriteFatalLogImpl("sigabrt", hostTrace);
+ 
+     std::fflush(stderr);
+     std::fflush(stdout);
+@@ -1366,7 +1384,8 @@ int RuntimeMain(int argc, char** argv) {
          }
          RuntimeConfigFile::LogLoadedConfig();
          if (!g_headless && RuntimeConfigFile::DiscordPresenceEnabled()) {
@@ -9264,7 +9292,7 @@ index 6d0dd6b..59571d5 100644
          }
          SystemBridge::Initialize();
          TranslatedFunctionRegistry::Finalize();
-@@ -1390,7 +1397,22 @@ int RuntimeMain(int argc, char** argv) {
+@@ -1390,7 +1409,22 @@ int RuntimeMain(int argc, char** argv) {
          auroraConfig.userPath = auroraUserPath.c_str();
          auroraConfig.cachePath = auroraCachePath.c_str();
          auroraConfig.logCallback = &RuntimeAuroraLogCallback;
@@ -9287,7 +9315,7 @@ index 6d0dd6b..59571d5 100644
          const bool configWidescreen = RuntimeConfigFile::WidescreenEnabled(true);
          const bool forceAspect169 = RuntimeConfigFile::ForceAspect169Enabled();
          auroraConfig.windowWidth = (configWidescreen || forceAspect169) ? 854 : 640;
-@@ -1410,6 +1432,8 @@ int RuntimeMain(int argc, char** argv) {
+@@ -1410,6 +1444,8 @@ int RuntimeMain(int argc, char** argv) {
          auroraConfig.allowTextureDumps = auroraConfig.allowTextureReplacements &&
                                           RuntimeConfigFile::TextureDumps(false);
          auroraConfig.vsync = RuntimeConfigFile::Vsync();
@@ -9296,7 +9324,7 @@ index 6d0dd6b..59571d5 100644
          auroraConfig.desiredBackend = BACKEND_AUTO;
          const float resolutionMultiplier = RuntimeConfigFile::ResolutionMultiplier(1.0f);
          ConfigureMkwDynamicAspect(configWidescreen, forceAspect169,
-@@ -1453,6 +1477,11 @@ int RuntimeMain(int argc, char** argv) {
+@@ -1453,6 +1489,11 @@ int RuntimeMain(int argc, char** argv) {
                  break;
              }
          }
@@ -9308,7 +9336,7 @@ index 6d0dd6b..59571d5 100644
          const AuroraBackend requestedBackend = auroraConfig.desiredBackend;
  
          // SDL reads its device hints when the joystick subsystem starts, which
-@@ -1566,6 +1595,38 @@ int RuntimeMain(int argc, char** argv) {
+@@ -1566,6 +1607,38 @@ int RuntimeMain(int argc, char** argv) {
      }
  }
  
